@@ -195,7 +195,11 @@ std::string packPayloadJson(const CPackForClient & pack)
 	if(auto * p = dynamic_cast<const BattleEnded *>(&pack))
 		return "{\"battleID\":" + num(p->battleID.getNum()) + ",\"victor\":" + num(p->victor.getNum()) + ",\"loser\":" + num(p->loser.getNum()) + "}";
 	if(auto * p = dynamic_cast<const BattleResult *>(&pack))
-		return "{\"battleID\":" + num(p->battleID.getNum()) + ",\"questionID\":" + num(p->questionID.getNum()) + ",\"result\":" + num(static_cast<int>(p->result)) + ",\"winner\":" + num(static_cast<int>(p->winner)) + ",\"attacker\":" + num(p->attacker.getNum()) + "}";
+	{
+		const char * resultName = p->result == EBattleResult::ESCAPE ? "ESCAPE" :
+			p->result == EBattleResult::SURRENDER ? "SURRENDER" : "NORMAL";
+		return "{\"battleID\":" + num(p->battleID.getNum()) + ",\"questionID\":" + num(p->questionID.getNum()) + ",\"result\":" + num(static_cast<int>(p->result)) + ",\"resultName\":\"" + resultName + "\",\"winner\":" + num(static_cast<int>(p->winner)) + ",\"attacker\":" + num(p->attacker.getNum()) + "}";
+	}
 	if(auto * p = dynamic_cast<const BattleResultAccepted *>(&pack))
 		return "{\"battleID\":" + num(p->battleID.getNum()) + ",\"winnerSide\":" + num(static_cast<int>(p->winnerSide)) + "}";
 	if(auto * p = dynamic_cast<const BattleResultsApplied *>(&pack))

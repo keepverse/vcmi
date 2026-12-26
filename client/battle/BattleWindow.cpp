@@ -664,6 +664,10 @@ bool BattleWindow::ownHeroLossEndsScenario() const
 	if(owner.curInt->cb->getMapHeader()->battleOnly)
 		return false; // no scenario to lose
 
+	// Story Teller RPG mode: retreat/surrender are events for the outer FSM, not a client-side block.
+	if(owner.curInt->cb->getStartInfo()->extraOptionsInfo.rpgMode)
+		return false;
+
 	const CGHeroInstance * ownHero = nullptr;
 	if(owner.attackingHeroInstance && owner.attackingHeroInstance->tempOwner == owner.curInt->cb->getPlayerID())
 		ownHero = owner.attackingHeroInstance;

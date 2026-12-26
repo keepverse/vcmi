@@ -1145,8 +1145,6 @@
 	"vcmi.replay.turn": "Day %d - %s",
 	"vcmi.replay.turnOngoing": "Day %d - %s (current turn)",
 	"vcmi.replay.turnTimer": "A turn cannot be replayed while a turn timer is running.",
-	"vcmi.rpg.battle.noRetreat": "You cannot retreat in Story Teller RPG mode.",
-	"vcmi.rpg.battle.noSurrender": "You cannot surrender in Story Teller RPG mode.",
 	"vcmi.rpg.heroDefeated": "{Defeat}\n\nYour hero has fallen.",
 	"vcmi.rpg.monsterMenu.attack": "Attack",
 	"vcmi.rpg.monsterMenu.leave": "Leave",
