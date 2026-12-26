@@ -197,6 +197,7 @@ set(vcmiclientcommon_SRCS
 	CServerHandler.cpp
 	Client.cpp
 	ClientCommandManager.cpp
+	StoryTellerCommands.cpp
 	StoryTellerTap.cpp
 	StoryTellerUi.cpp
 	GameChatHandler.cpp
@@ -433,6 +434,7 @@ set(vcmiclientcommon_HEADERS
 	CServerHandler.h
 	Client.h
 	ClientCommandManager.h
+	StoryTellerCommands.h
 	StoryTellerTap.h
 	StoryTellerUi.h
 	ClientNetPackVisitors.h
