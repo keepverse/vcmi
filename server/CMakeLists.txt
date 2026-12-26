@@ -25,6 +25,7 @@ set(vcmiservercommon_SRCS
 		lobby/ScenarioListBuilder.cpp
 
 		CGameHandler.cpp
+		StoryTellerRpgServer.cpp
 		CreatureValueEstimator.cpp
 		GlobalLobbyProcessor.cpp
 		ServerLibraryReloader.cpp
