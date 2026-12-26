@@ -20,6 +20,7 @@
 #include "widgets/CComponent.h"
 #include "windows/InfoWindows.h"
 #include "../lib/CConfigHandler.h"
+#include "../lib/CPlayerState.h"
 #include "../lib/callback/CCallback.h"
 #include "../lib/constants/EntityIdentifiers.h"
 #include "../lib/logging/VisualLogger.h"
@@ -479,11 +480,53 @@ void StoryTellerCommands::handleAgentCommand(std::istringstream & singleWordBuff
 			auto * iface = GAME->interface();
 			const size_t heroes = iface->localState ? iface->localState->getWanderingHeroes().size() : 0;
 			const size_t windows = ENGINE->windows().findWindows<CInfoWindow>().size();
+			const PlayerState * state = iface->cb ? iface->cb->tryGetPlayerState(iface->playerID) : nullptr;
+			int towns = -1;
+			int ownedHeroes = -1;
+			int armyStacks = 0;
+			long long gold = -1;
+			if(state)
+			{
+				towns = static_cast<int>(state->getTowns().size());
+				ownedHeroes = static_cast<int>(state->getHeroes().size());
+				for(const auto * hero : state->getHeroes())
+					armyStacks += hero->stacksCount();
+				gold = state->resources[EGameResID::GOLD];
+			}
+			std::string heroPos = "-";
+			std::string nearestMonster = "-";
+			const CGHeroInstance * activeHero = iface->localState && !iface->localState->getWanderingHeroes().empty()
+				? iface->localState->getWanderingHeroes().front()
+				: nullptr;
+			if(activeHero && iface->cb)
+			{
+				const int3 pos = activeHero->visitablePos();
+				heroPos = pos.toString() + "/move=" + std::to_string(activeHero->movementPointsRemaining());
+				int best = std::numeric_limits<int>::max();
+				for(const CGObjectInstance * obj : iface->cb->getAllVisitableObjs())
+				{
+					if(!obj || obj->ID != Obj::MONSTER)
+						continue;
+					const int3 mpos = obj->visitablePos();
+					const int dist = std::abs(mpos.x - pos.x) + std::abs(mpos.y - pos.y) + std::abs(mpos.z - pos.z) * 100;
+					if(dist < best)
+					{
+						best = dist;
+						nearestMonster = mpos.toString() + "/dist=" + std::to_string(dist);
+					}
+				}
+			}
 			agentLog(
 				"status: player=" + std::to_string(iface->playerID.getNum()) +
 				" makingTurn=" + (iface->makingTurn ? "true" : "false") +
 				" battle=" + (CPlayerInterface::battleInt ? "true" : "false") +
 				" heroes=" + std::to_string(heroes) +
+				" ownedHeroes=" + std::to_string(ownedHeroes) +
+				" towns=" + std::to_string(towns) +
+				" armyStacks=" + std::to_string(armyStacks) +
+				" gold=" + std::to_string(gold) +
+				" hero=" + heroPos +
+				" nearestMonster=" + nearestMonster +
 				" dialogs=" + std::to_string(windows));
 		});
 	}

@@ -18,7 +18,7 @@ public:
 	using CArmedInstance::CArmedInstance;
 
 	enum Action {
-		FIGHT = -2, FLEE = -1, JOIN_FOR_FREE = 0 //values > 0 mean gold price
+		RPG_MENU = -3, FIGHT = -2, FLEE = -1, JOIN_FOR_FREE = 0 //values > 0 mean gold price
 	};
 
 	enum class Character : int8_t {

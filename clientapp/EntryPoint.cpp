@@ -189,6 +189,7 @@ int main(int argc, char * argv[])
 		// Dynamic Story Studio fork: direct load for human play, without going through lobby UI.
 		("map", po::value<std::string>(), "load map (e.g. Maps/All for One) and play it directly (human player)")
 		("save", po::value<std::string>(), "load save game (e.g. Saves/my-save) and play it directly (human player)")
+		("rpg", "Story Teller fork: play --map in RPG mode (one hero, no town/army/other players)")
 		("overlay-window", po::value<std::string>()->implicit_value("borderless"), "Story Teller fork: force overlay-safe window mode (borderless|windowed), never fullscreen exclusive")
 		("logLocation", po::value<std::string>(), "new location for log files")
 		("spectate,s", "enable spectator interface for AI-only games")
@@ -506,7 +507,7 @@ int main(int argc, char * argv[])
 		{
 			// Dynamic Story Studio fork: human-playable direct load (no onlyAI).
 			session["testmap"].String() = normalizeDirectLoadURI(vm["map"].as<std::string>(), "Maps", ".h3m");
-			GAME->server().debugStartTest(session["testmap"].String(), false);
+			GAME->server().debugStartTest(session["testmap"].String(), false, vm.count("rpg") > 0);
 		}
 		else if(vm.count("save"))
 		{

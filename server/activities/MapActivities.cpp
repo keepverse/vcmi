@@ -186,8 +186,12 @@ BlockingDialogActivity::BlockingDialogActivity(CGameHandler * owner, const Block
 
 bool BlockingDialogActivity::acceptsAnswer(int32_t answer) const
 {
-	// A selection answers with the 1-based index of a component, anything else with yes or no
-	const int32_t maxAnswer = bd.selection() ? static_cast<int32_t>(bd.components.size()) : 1;
+	// A menu answers with the 1-based index of an option, a selection with a component index, anything else with yes or no
+	int32_t maxAnswer = 1;
+	if(bd.menu())
+		maxAnswer = static_cast<int32_t>(bd.options.size());
+	else if(bd.selection())
+		maxAnswer = static_cast<int32_t>(bd.components.size());
 	return answer >= 0 && answer <= maxAnswer;
 }
 
@@ -382,13 +386,17 @@ void HeroMovementActivity::onChildCompleted(const ActivityPtr & child)
 	const auto * movingHero = gh->gameInfo().getHero(hero);
 
 	// A hero that lost the guard battle is no longer on the map, and one that changed
-	// owner is no longer ours, so there is no visit to finish.
-	if(visitDestAfterVictory && movingHero && movingHero->tempOwner == getPlayers().front())
+	// owner is no longer ours, so there is no visit to finish. A guardian left alive
+	// (for example after choosing Leave in Story Teller RPG mode) still blocks the visit.
+	const int3 destinationPos = movingHero ? movingHero->convertToVisitablePos(tmh.end) : int3(-1, -1, -1);
+	const bool destinationStillGuarded = gh->gameInfo().isInTheMap(destinationPos)
+		&& gh->gameInfo().isInTheMap(gh->gameInfo().guardingCreaturePosition(destinationPos));
+	if(visitDestAfterVictory && movingHero && movingHero->tempOwner == getPlayers().front() && !destinationStillGuarded)
 	{
 		logGlobal->trace("Hero %s after victory over guard finishes visit to %s", movingHero->getNameTextID(), tmh.end.toString());
 		//finish movement
 		visitDestAfterVictory = false;
-		gh->visitObjectOnTile(*gh->gameInfo().getTile(movingHero->convertToVisitablePos(tmh.end)), movingHero);
+		gh->visitObjectOnTile(*gh->gameInfo().getTile(destinationPos), movingHero);
 	}
 
 	finish();

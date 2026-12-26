@@ -230,6 +230,7 @@ void CServerHandler::resetStateForLobby(EStartMode mode, ESelectionScreen screen
 	serverMode = newServerMode;
 	loadMode = ELoadMode::NONE;
 	scenarioToStart.reset();
+	pendingRpgMode = false;
 	campaignToStart.reset();
 	// si is replaced below - texts of the previous lobby must not shadow those of the next one
 	lobbyTextOverlays.clear();
@@ -1062,7 +1063,7 @@ ELoadMode CServerHandler::getLoadMode()
 	return loadMode;
 }
 
-void CServerHandler::debugStartTest(std::string filename, bool save)
+void CServerHandler::debugStartTest(std::string filename, bool save, bool rpgMode)
 {
 	logGlobal->info("Starting debug test with file: %s", filename);
 	ScenarioSelection selection;
@@ -1077,6 +1078,7 @@ void CServerHandler::debugStartTest(std::string filename, bool save)
 		resetStateForLobby(EStartMode::NEW_GAME, ESelectionScreen::newGame, EServerMode::LOCAL, {});
 		selection.type = ScenarioSelection::EType::MAP;
 	}
+	pendingRpgMode = rpgMode && !save;
 	startScenarioAfterConnection(selection, true);
 
 	if(settings["session"]["donotstartserver"].Bool())

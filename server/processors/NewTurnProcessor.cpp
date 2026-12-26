@@ -18,6 +18,7 @@
 #include "../../lib/IGameSettings.h"
 #include "../../lib/MapLayerHandler.h"
 #include "../../lib/StartInfo.h"
+#include "../../lib/StoryTellerRpg.h"
 #include "../../lib/callback/GameRandomizer.h"
 #include "../../lib/constants/StringConstants.h"
 #include "../../lib/entities/building/CBuilding.h"
@@ -190,21 +191,24 @@ void NewTurnProcessor::onPlayerTurnEnded(PlayerColor which)
 	const auto * playerState = gameHandler->gameState().getPlayerState(which);
 	assert(playerState->status == EPlayerStatus::INGAME);
 
-	if (playerState->getTowns().empty())
+	if (!isRpgMode(gameHandler->gameState().getStartInfo()))
 	{
-		DaysWithoutTown pack;
-		pack.player = which;
-		pack.daysWithoutCastle = playerState->daysWithoutCastle.value_or(0) + 1;
-		gameHandler->sendAndApply(pack);
-	}
-	else
-	{
-		if (playerState->daysWithoutCastle.has_value())
+		if (playerState->getTowns().empty())
 		{
 			DaysWithoutTown pack;
 			pack.player = which;
-			pack.daysWithoutCastle = std::nullopt;
+			pack.daysWithoutCastle = playerState->daysWithoutCastle.value_or(0) + 1;
 			gameHandler->sendAndApply(pack);
+		}
+		else
+		{
+			if (playerState->daysWithoutCastle.has_value())
+			{
+				DaysWithoutTown pack;
+				pack.player = which;
+				pack.daysWithoutCastle = std::nullopt;
+				gameHandler->sendAndApply(pack);
+			}
 		}
 	}
 

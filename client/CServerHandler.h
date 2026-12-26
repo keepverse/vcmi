@@ -115,6 +115,8 @@ class CServerHandler final : public IServerAPI, public LobbyInfo, public INetwor
 	/// Selected once connected, and started once the server has loaded it
 	std::optional<ScenarioSelection> scenarioToStart;
 	bool reloadModsForScenarioToStart = false;
+	/// Story Teller fork: send rpgMode with the next direct-load start
+	bool pendingRpgMode = false;
 	std::vector<std::string> localPlayerNames;
 	/// Quick save of the running game can be loaded, as reported by the server
 	bool quickSaveAvailable = false;
@@ -263,7 +265,7 @@ public:
 	/// Returns file to select in the list after a reload of game library, empty if there is none or it was already taken
 	std::string takeFileToSelectAfterReload();
 	bool validateGameStart(bool allowOnlyAI = false) const;
-	void debugStartTest(std::string filename, bool save = false);
+	void debugStartTest(std::string filename, bool save = false, bool rpgMode = false);
 
 	void startGameplay(std::shared_ptr<CGameState> gameState);
 	void quickLoadGame() const;

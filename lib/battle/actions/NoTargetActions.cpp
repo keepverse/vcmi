@@ -17,6 +17,7 @@
 #include "../CUnitState.h"
 #include "../../callback/IGameInfoCallback.h"
 #include "../../spells/Problem.h"
+#include "../../StoryTellerRpg.h"
 
 bool SkipTurnAction::isUnitAction() const
 {
@@ -76,6 +77,12 @@ bool RetreatAction::isBattleEndAction() const
 
 bool RetreatAction::validate(const IGameInfoCallback & game, const CBattleInfoCallback & battle, const BattleAction & action, spells::Problem & problem) const
 {
+	if(isRpgMode(game.getStartInfo()))
+	{
+		problem.add(MetaString::createFromTextID("vcmi.rpg.battle.noRetreat"));
+		return false;
+	}
+
 	if(!battle.battleCanFlee(battle.sideToPlayer(action.side)))
 	{
 		problem.add(MetaString::createFromRawString("Cannot retreat!"));
@@ -101,6 +108,12 @@ bool SurrenderAction::isBattleEndAction() const
 
 bool SurrenderAction::validate(const IGameInfoCallback & game, const CBattleInfoCallback & battle, const BattleAction & action, spells::Problem & problem) const
 {
+	if(isRpgMode(game.getStartInfo()))
+	{
+		problem.add(MetaString::createFromTextID("vcmi.rpg.battle.noSurrender"));
+		return false;
+	}
+
 	PlayerColor player = battle.sideToPlayer(action.side);
 	int cost = battle.battleGetSurrenderCost(player);
 	if(cost < 0)

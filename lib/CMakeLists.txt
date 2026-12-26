@@ -150,6 +150,9 @@ set(lib_MAIN_SRCS
 	gameState/CGameState.cpp
 	gameState/CGameStateCampaign.cpp
 	gameState/GameStatePackVisitor.cpp
+	gameState/StoryTellerRpgState.cpp
+	StoryTellerRpg.cpp
+	callback/StoryTellerCGameInterface.cpp
 	gameState/HighScore.cpp
 	gameState/InfoAboutArmy.cpp
 	gameState/QuestInfo.cpp
@@ -900,6 +903,7 @@ set(lib_MAIN_HEADERS
 	MapLayerHandler.h
 	ScopeGuard.h
 	StartInfo.h
+	StoryTellerRpg.h
 	TerrainHandler.h
 	TurnTimerInfo.h
 	UnlockGuard.h

@@ -17,6 +17,7 @@
 #include "../../lib/CPlayerState.h"
 #include "../../lib/IGameSettings.h"
 #include "../../lib/StartInfo.h"
+#include "../../lib/StoryTellerRpg.h"
 #include "../../lib/entities/hero/CHeroClass.h"
 #include "../../lib/entities/hero/CHero.h"
 #include "../../lib/mapObjects/CGTownInstance.h"
@@ -151,6 +152,12 @@ void HeroPoolProcessor::onNewWeek(const PlayerColor & color)
 
 bool HeroPoolProcessor::hireHero(const ObjectInstanceID & objectID, const HeroTypeID & heroToRecruit, const PlayerColor & player, const HeroTypeID & nextHero)
 {
+	if(isRpgMode(gameHandler->gameState().getStartInfo()))
+	{
+		gameHandler->complain("Cannot hire new heroes in RPG mode!");
+		return false;
+	}
+
 	const PlayerState * playerState = gameHandler->gameInfo().tryGetPlayerState(player);
 	const CGObjectInstance * mapObject = gameHandler->gameInfo().tryGetObj(objectID);
 	const CGTownInstance * town = gameHandler->gameInfo().getTown(objectID);

@@ -39,6 +39,10 @@ public:
 	// with number of selected component (1 - n) or 0 for cancel (if allowed) and questionID.
 	virtual void showBlockingDialog(const std::string &text, const std::vector<Component> &components, QuestionID questionID, const int soundID, bool selection, bool cancel, bool safeToAutoaccept) = 0;
 
+	// Show a menu of text options. After making a choice, CCallback::selectionMade should be called
+	// with the 1-based option index (or 0 for cancel when allowed) and questionID.
+	virtual void showChoiceDialog(const std::string &text, const std::vector<std::string> &options, QuestionID questionID, const int soundID, bool cancel);
+
 	// all stacks operations between these objects become allowed, interface has to call onEnd when done
 	virtual void showGarrisonDialog(const CArmedInstance *up, const CGHeroInstance *down, QuestionID questionID, const MetaString & customTitle) = 0;
 	virtual void showTeleportDialog(const CGHeroInstance * hero, TeleportChannelID channel, TTeleportExitsList exits, bool impassable, QuestionID questionID) = 0;

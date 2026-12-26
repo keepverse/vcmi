@@ -20,6 +20,7 @@
 #include "../lib/CThreadHelper.h"
 #include "../lib/GameLibrary.h"
 #include "../lib/CPlayerState.h"
+#include "../lib/StoryTellerRpg.h"
 #include "../lib/campaign/CampaignState.h"
 #include "../lib/entities/hero/CHeroHandler.h"
 #include "../lib/entities/hero/CHeroClass.h"
@@ -358,6 +359,12 @@ bool CVCMIServer::prepareToStartGame()
 
 	if (!started)
 		return false;
+
+	if (isRpgMode(newGH->gameState().getStartInfo()))
+	{
+		si->playerInfos = newGH->gameState().getStartInfo()->playerInfos;
+		si->extraOptionsInfo = newGH->gameState().getStartInfo()->extraOptionsInfo;
+	}
 
 	// prevent loading or starting game where human player is not present on map
 	// actual bug might be someplace else, from more likely to less likely:

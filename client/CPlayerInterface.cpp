@@ -335,8 +335,8 @@ void CPlayerInterface::acceptTurn(QuestionID questionID, bool hotseatWait)
 		adventureInt->onPlayerTurnStarted(playerID);
 	}
 
-	// warn player if he has no town
-	if (cb->howManyTowns() == 0)
+	// warn player if he has no town (not in Story Teller RPG mode)
+	if (cb->howManyTowns() == 0 && !cb->getStartInfo()->extraOptionsInfo.rpgMode)
 	{
 		auto playerColor = cb->getPlayerID().value();
 

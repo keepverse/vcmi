@@ -1446,6 +1446,8 @@ struct DLL_LINKAGE BlockingDialog : public Question
 	enum { ALLOW_CANCEL = 1, SELECTION = 2, SAFE_TO_AUTOACCEPT = 4 };
 	MetaString text;
 	std::vector<Component> components;
+	/// Non-empty for a choice menu; answers are 1-based indices into this list, 0 is cancel
+	std::vector<MetaString> options;
 	PlayerColor player;
 	ui8 flags = 0;
 	ui16 soundID = 0;
@@ -1457,6 +1459,10 @@ struct DLL_LINKAGE BlockingDialog : public Question
 	bool selection() const
 	{
 		return flags & SELECTION;
+	}
+	bool menu() const
+	{
+		return !options.empty();
 	}
 
 	bool safeToAutoaccept() const
@@ -1481,6 +1487,10 @@ struct DLL_LINKAGE BlockingDialog : public Question
 		h & player;
 		h & flags;
 		h & soundID;
+		if(h.hasFeature(Handler::Version::STORY_TELLER_RPG))
+			h & options;
+		else
+			options.clear();
 	}
 };
 

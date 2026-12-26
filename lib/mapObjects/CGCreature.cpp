@@ -21,6 +21,7 @@
 #include "../json/JsonNode.h"
 #include "../callback/IGameRandomizer.h"
 #include "../gameState/CGameState.h"
+#include "../StoryTellerRpg.h"
 #include "../mapObjectConstructors/CObjectClassesHandler.h"
 #include "../networkPacks/PacksForClient.h"
 #include "../networkPacks/PacksForClientBattle.h"
@@ -160,6 +161,26 @@ std::vector<Component> CGCreature::getPopupComponents(PlayerColor player) const
 
 void CGCreature::onHeroVisit(IGameEventCallback & gameEvents, const CGHeroInstance * h) const
 {
+	if(isRpgMode(cb->getStartInfo()))
+	{
+		// RPG mode: every monster interaction is a menu, never an automatic fight.
+		BlockingDialog menu(true, false);
+		menu.player = h->tempOwner;
+		if(!message.empty())
+		{
+			menu.text = message;
+			menu.text.appendRawString("\n\n");
+		}
+		menu.text.append(getHoverText(h));
+		menu.text.appendRawString("\n\n");
+		menu.text.appendTextID("vcmi.rpg.monsterMenu.prompt");
+		menu.options.emplace_back(MetaString::createFromTextID("vcmi.rpg.monsterMenu.attack"));
+		menu.options.emplace_back(MetaString::createFromTextID("vcmi.rpg.monsterMenu.leave"));
+		gameEvents.showBlockingDialog(&menu);
+		gameEvents.setVisitState(h, JsonNode(static_cast<int32_t>(RPG_MENU)));
+		return;
+	}
+
 	//show message
 	if(!message.empty())
 	{
@@ -169,7 +190,7 @@ void CGCreature::onHeroVisit(IGameEventCallback & gameEvents, const CGHeroInstan
 		iw.type = EInfoWindowMode::MODAL;
 		gameEvents.showInfoDialog(&iw);
 	}
-	
+
 	int action = takenAction(h);
 	switch( action ) //decide what we do...
 	{
@@ -611,6 +632,12 @@ void CGCreature::blockingDialogAnswered(IGameEventCallback & gameEvents, const C
 		throw std::runtime_error("Creatures at " + visitablePos().toString() + " got an answer to a question they did not ask: " + visitState.toCompactString());
 
 	const auto askedAbout = static_cast<int>(visitState.Integer());
+	if(askedAbout == RPG_MENU)
+	{
+		if(answer == 1)
+			fight(gameEvents, hero);
+		return;
+	}
 	if(askedAbout >= JOIN_FOR_FREE) //higher means price
 		joinDecision(gameEvents, hero, askedAbout, answer);
 	else

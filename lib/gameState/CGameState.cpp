@@ -25,6 +25,7 @@
 #include "../CStopWatch.h"
 #include "../IGameSettings.h"
 #include "../StartInfo.h"
+#include "../StoryTellerRpg.h"
 #include "../TerrainHandler.h"
 #include "../BattleFieldHandler.h"
 #include "../VCMIDirs.h"
@@ -235,7 +236,10 @@ void CGameState::init(const IMapService * mapService, StartInfo * si, IGameRando
 	initGrailPosition(randomGenerator);
 	initRandomFactionsForPlayers(randomGenerator);
 	randomizeMapObjects(gameRandomizer);
-	placeStartingHeroes(randomGenerator);
+	if (isRpgMode(scenarioOps.get()))
+		prepareRpgStart(gameRandomizer);
+	else
+		placeStartingHeroes(randomGenerator);
 	initOwnedObjects();
 	initDifficulty();
 	adjustObjectsToMapBounds();
@@ -519,6 +523,8 @@ void CGameState::initDifficulty()
 	{
 		PlayerState &p = elem.second;
 		setDifficulty(p, p.human ? difficultyHuman : difficultyAI);
+		if (isRpgMode(scenarioOps.get()) && p.human)
+			p.resources = TResources();
 	}
 
 	if (campaign)
@@ -752,6 +758,7 @@ void CGameState::adjustObjectsToMapBounds()
 
 void CGameState::initHeroes(IGameRandomizer & gameRandomizer)
 {
+	const bool rpgMode = isRpgMode(scenarioOps.get());
 	//heroes instances initialization
 	for (auto heroID : map->getHeroesOnMap())
 	{
@@ -761,7 +768,10 @@ void CGameState::initHeroes(IGameRandomizer & gameRandomizer)
 			logGlobal->warn("Hero with uninitialized owner!");
 			continue;
 		}
-		hero->initHero(gameRandomizer);
+		const bool protagonist = rpgMode && hero->getOwner().isValidPlayer();
+		hero->initHero(gameRandomizer, false, !protagonist);
+		if (protagonist)
+			hero->clearSlots();
 		hero->armyChanged();
 	}
 
@@ -819,7 +829,7 @@ void CGameState::initFogOfWar()
 
 void CGameState::initStartingBonus(IGameRandomizer & gameRandomizer)
 {
-	if (scenarioOps->mode == EStartMode::CAMPAIGN)
+	if (scenarioOps->mode == EStartMode::CAMPAIGN || isRpgMode(scenarioOps.get()))
 		return;
 	// These are the single scenario bonuses; predefined
 	// campaign bonuses are spread out over other init* functions.
@@ -1378,6 +1388,15 @@ EVictoryLossCheckResult CGameState::checkForVictoryAndLoss(const PlayerColor & p
 
 	const PlayerState *p = CGameInfoCallback::getPlayerState(player);
 
+	if (isRpgMode(scenarioOps.get()))
+	{
+		if (p->enteredLosingCheatCode)
+			return EVictoryLossCheckResult::defeat(messageLostSelf, messageLostOther);
+		if (p->getHeroes().empty())
+			return EVictoryLossCheckResult::defeat(MetaString::createFromTextID("vcmi.rpg.heroDefeated"), messageLostOther);
+		return EVictoryLossCheckResult();
+	}
+
 	//cheater or tester, but has entered the code...
 	if (p->enteredWinningCheatCode)
 		return EVictoryLossCheckResult::victory(messageWonSelf, messageWonOther);
@@ -1604,6 +1623,8 @@ bool CGameState::checkForStandardLoss(const PlayerColor & player) const
 {
 	//std loss condition is: player lost all towns and heroes
 	const PlayerState & pState = *CGameInfoCallback::getPlayerState(player);
+	if (isRpgMode(scenarioOps.get()))
+		return pState.getHeroes().empty();
 	return pState.checkVanquished();
 }
 

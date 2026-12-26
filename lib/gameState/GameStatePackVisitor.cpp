@@ -17,6 +17,7 @@
 #include "../CPlayerState.h"
 #include "../CStack.h"
 #include "../IGameSettings.h"
+#include "../StoryTellerRpg.h"
 
 #include "../campaign/CampaignState.h"
 #include "../entities/artifact/ArtifactUtils.h"
@@ -1338,7 +1339,7 @@ void GameStatePackVisitor::visitSetObjectProperty(SetObjectProperty & pack)
 
 	if(pack.what == ObjProperty::OWNER)
 	{
-		if(obj->ID == Obj::TOWN)
+		if(obj->ID == Obj::TOWN && !isRpgMode(gs.getStartInfo()))
 		{
 			auto * t = dynamic_cast<CGTownInstance *>(obj);
 			assert(t);

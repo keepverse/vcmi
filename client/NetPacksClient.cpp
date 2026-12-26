@@ -452,6 +452,24 @@ void ApplyClientNetPackVisitor::visitPlayerEndsGame(PlayerEndsGame & pack)
 
 	bool localHumanWinsGame = vstd::contains(cl.playerint, pack.player) && cl.gameInfo().getPlayerState(pack.player)->human && pack.victoryLossCheckResult.victory();
 	bool lastHumanEndsGame = GAME->server().howManyPlayerInterfaces() == 1 && vstd::contains(cl.playerint, pack.player) && cl.gameInfo().getPlayerState(pack.player)->human && !settings["session"]["spectate"].Bool();
+	const bool testMapMode = !settings["session"]["testmap"].isNull();
+	// Story Teller fork: compute before showHighScoresAndEndGameplay tears down the gameplay state.
+	const bool allPlayersEndedGame = testMapMode && std::none_of(gs.players.begin(), gs.players.end(), [](const auto & player)
+	{
+		return player.second.status == EPlayerStatus::INGAME;
+	});
+	const bool spectate = settings["session"]["spectate"].Bool();
+
+	auto requestAutoShutdown = [spectate]()
+	{
+		logAi->info("All players have ended the game. Ending game.");
+		// This runs on the network thread; shutdown throws on the main loop.
+		ENGINE->dispatchMainThread([spectate]()
+		{
+			if (GAME)
+				GAME->onShutdownRequested(spectate); // if spectator is active ask to close client or not
+		});
+	};
 
 	if(lastHumanEndsGame || localHumanWinsGame || pack.silentEnd)
 	{
@@ -460,6 +478,14 @@ void ApplyClientNetPackVisitor::visitPlayerEndsGame(PlayerEndsGame & pack)
 		{
 			ENGINE->windows().popWindows(ENGINE->windows().count());
 			adventureInt.reset();
+		}
+
+		// Direct-load human games auto-close once everyone ended; skip highscore teardown
+		// because it destroys the gameplay state on this network thread.
+		if(testMapMode && allPlayersEndedGame)
+		{
+			requestAutoShutdown();
+			return;
 		}
 
 		if(!pack.silentEnd)
@@ -471,20 +497,8 @@ void ApplyClientNetPackVisitor::visitPlayerEndsGame(PlayerEndsGame & pack)
 		}
 	}
 
-	if(!settings["session"]["testmap"].isNull())
-	{
-		// In auto testing mode close client once game is over for all players
-		bool allPlayersEndedGame = std::none_of(gs.players.begin(), gs.players.end(), [](const auto & player)
-		{
-			return player.second.status == EPlayerStatus::INGAME;
-		});
-		if (allPlayersEndedGame)
-		{
-		logAi->info("All players have ended the game. Ending game.");
-
-		GAME->onShutdownRequested(settings["session"]["spectate"].Bool()); // if spectator is active ask to close client or not
-		}
-	}
+	if(testMapMode && allPlayersEndedGame)
+		requestAutoShutdown();
 }
 
 void ApplyClientNetPackVisitor::visitRemoveBonus(RemoveBonus & pack)
@@ -773,6 +787,18 @@ void ApplyClientNetPackVisitor::visitCommanderLevelUp(CommanderLevelUp & pack)
 void ApplyClientNetPackVisitor::visitBlockingDialog(BlockingDialog & pack)
 {
 	std::string str = pack.text.toString(&GAME->translator());
+
+	if(pack.menu())
+	{
+		std::vector<std::string> options;
+		options.reserve(pack.options.size());
+		for(const auto & option : pack.options)
+			options.push_back(option.toString(&GAME->translator()));
+
+		if(!callOnlyThatInterface(cl, pack.player, &CGameInterface::showChoiceDialog, str, options, pack.questionID, (soundBase::soundID)pack.soundID, pack.cancel()))
+			logNetwork->warn("We received ChoiceDialog for not our player...");
+		return;
+	}
 
 	if(!callOnlyThatInterface(cl, pack.player, &CGameInterface::showBlockingDialog, str, pack.components, pack.questionID, (soundBase::soundID)pack.soundID, pack.selection(), pack.cancel(), pack.safeToAutoaccept()))
 		logNetwork->warn("We received YesNoDialog for not our player...");

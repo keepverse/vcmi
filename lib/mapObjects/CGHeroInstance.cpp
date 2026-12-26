@@ -32,6 +32,7 @@
 #include "../CPlayerState.h"
 #include "../mapping/CMap.h"
 #include "../StartInfo.h"
+#include "../StoryTellerRpg.h"
 #include "../GameSettings.h"
 #include "CGTownInstance.h"
 #include "../entities/artifact/ArtifactUtils.h"
@@ -392,10 +393,10 @@ void CGHeroInstance::initObj(IGameRandomizer & gameRandomizer)
 		updateAppearance();
 }
 
-void CGHeroInstance::initHero(IGameRandomizer & gameRandomizer, const HeroTypeID & SUBID, bool isFake)
+void CGHeroInstance::initHero(IGameRandomizer & gameRandomizer, const HeroTypeID & SUBID, bool isFake, bool initializeArmy)
 {
 	subID = SUBID.getNum();
-	initHero(gameRandomizer, isFake);
+	initHero(gameRandomizer, isFake, initializeArmy);
 }
 
 const AObjectTypeHandler & CGHeroInstance::getObjectHandler() const
@@ -415,7 +416,7 @@ void CGHeroInstance::updateAppearance()
 		appearance = app;
 }
 
-void CGHeroInstance::initHero(IGameRandomizer & gameRandomizer, bool isFake)
+void CGHeroInstance::initHero(IGameRandomizer & gameRandomizer, bool isFake, bool initializeArmy)
 {
 	assert(validTypes(true));
 	
@@ -480,7 +481,7 @@ void CGHeroInstance::initHero(IGameRandomizer & gameRandomizer, bool isFake)
 		secSkills = getHeroType()->secSkillsInit;
 
 	setFormation(EArmyFormation::LOOSE);
-	if (!stacksCount()) //standard army//initial army
+	if (!stacksCount() && initializeArmy) //standard army//initial army
 	{
 		initArmy(gameRandomizer.getDefault());
 	}
@@ -2014,6 +2015,9 @@ void CGHeroInstance::serializeJsonDefinition(JsonSerializeFormat & handler)
 
 bool CGHeroInstance::isMissionCritical() const
 {
+	if(isRpgMode(cb->getStartInfo()) && getOwner().isValidPlayer())
+		return true;
+
 	const PlayerState * owner = cb->tryGetPlayerState(getOwner());
 
 	// approximate value of a defeat condition, with or without this hero in the player's possession

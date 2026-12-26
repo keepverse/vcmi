@@ -16,6 +16,8 @@ struct DLL_LINKAGE ExtraOptionsInfo
 	bool unlimitedReplay = false;
 	/// if set, client stores every received netpack on disk so the whole game can be replayed later
 	bool recordGame = false;
+	/// Story Teller RPG mode: single hero, no town/army/other players, hero death is the only loss
+	bool rpgMode = false;
 
 	bool operator == (const ExtraOptionsInfo & other) const = default;
 
@@ -28,5 +30,9 @@ struct DLL_LINKAGE ExtraOptionsInfo
 			h & recordGame;
 		else
 			recordGame = false;
+		if(h.hasFeature(Handler::Version::STORY_TELLER_RPG))
+			h & rpgMode;
+		else
+			rpgMode = false;
 	}
 };
