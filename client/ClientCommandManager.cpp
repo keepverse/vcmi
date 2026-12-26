@@ -11,6 +11,7 @@
 #include "ClientCommandManager.h"
 
 #include "Client.h"
+#include "StoryTellerUi.h"
 #include "adventureMap/CInGameConsole.h"
 #include "CPlayerInterface.h"
 #include "PlayerLocalState.h"
@@ -1015,6 +1016,67 @@ void ClientCommandManager::handleAgentCommand(std::istringstream & singleWordBuf
 	}
 }
 
+void ClientCommandManager::handleUiCommand(std::istringstream & singleWordBuffer)
+{
+	std::string subcommand;
+	singleWordBuffer >> subcommand;
+	for(char & c : subcommand)
+		c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+
+	if(subcommand.empty() || subcommand == "status")
+	{
+		if(ENGINE)
+		{
+			ENGINE->dispatchMainThread([]() {
+				std::cout << "ui: status " << StoryTellerUi::statusJson() << "\n";
+			});
+		}
+		else
+		{
+			std::cout << "ui: status " << StoryTellerUi::statusJson() << "\n";
+		}
+		return;
+	}
+	if(subcommand == "window")
+	{
+		if(ENGINE)
+		{
+			ENGINE->dispatchMainThread([]() {
+				std::cout << "ui: window " << StoryTellerUi::windowInfoJson() << "\n";
+			});
+		}
+		else
+		{
+			std::cout << "ui: window " << StoryTellerUi::windowInfoJson() << "\n";
+		}
+		return;
+	}
+	if(subcommand == "pause" || subcommand == "resume")
+	{
+		const bool paused = subcommand == "pause";
+		std::string reason;
+		singleWordBuffer >> reason;
+		if(reason.empty())
+			reason = "console";
+		if(ENGINE)
+		{
+			ENGINE->dispatchMainThread([paused, reason]() {
+				StoryTellerUi::setPaused(paused, reason);
+				std::cout << "ui: " << (paused ? "paused" : "resumed") << " paused="
+					<< (StoryTellerUi::isPaused() ? "true" : "false") << "\n";
+			});
+		}
+		else
+		{
+			StoryTellerUi::setPaused(paused, reason);
+			std::cout << "ui: " << (paused ? "paused" : "resumed") << " paused="
+				<< (StoryTellerUi::isPaused() ? "true" : "false") << "\n";
+		}
+		return;
+	}
+	std::cout << "ui: unknown subcommand (pause|resume|status|window)\n";
+}
+
 void ClientCommandManager::processCommand(const std::string & message, bool calledFromIngameConsole)
 {
 	// split the message into individual words
@@ -1095,6 +1157,9 @@ void ClientCommandManager::processCommand(const std::string & message, bool call
 
 	else if(commandName == "agent")
 		handleAgentCommand(singleWordBuffer);
+
+	else if(commandName == "ui")
+		handleUiCommand(singleWordBuffer);
 
 	else
 	{

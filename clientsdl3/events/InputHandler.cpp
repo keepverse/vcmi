@@ -27,6 +27,7 @@
 #include "../media/ISoundPlayer.h"
 #include "CMT.h"
 #include "CPlayerInterface.h"
+#include "StoryTellerUi.h"
 
 #include "lib/AsyncRunner.h"
 #include "lib/CConfigHandler.h"
@@ -36,6 +37,37 @@
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_clipboard.h>
 #include <SDL3/SDL_power.h>
+
+/// Story Teller overlay pause: gameplay input events that must be dropped while paused.
+/// Quit/window/display/user events still pass through so the window stays healthy.
+static bool isStoryTellerGameplayInputEvent(Uint32 type)
+{
+	switch(type)
+	{
+		case SDL_EVENT_KEY_DOWN:
+		case SDL_EVENT_KEY_UP:
+		case SDL_EVENT_TEXT_EDITING:
+		case SDL_EVENT_TEXT_INPUT:
+		case SDL_EVENT_MOUSE_MOTION:
+		case SDL_EVENT_MOUSE_BUTTON_DOWN:
+		case SDL_EVENT_MOUSE_BUTTON_UP:
+		case SDL_EVENT_MOUSE_WHEEL:
+		case SDL_EVENT_FINGER_DOWN:
+		case SDL_EVENT_FINGER_UP:
+		case SDL_EVENT_FINGER_MOTION:
+		case SDL_EVENT_FINGER_CANCELED:
+		case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+		case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+		case SDL_EVENT_GAMEPAD_BUTTON_UP:
+		case SDL_EVENT_JOYSTICK_AXIS_MOTION:
+		case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+		case SDL_EVENT_JOYSTICK_BUTTON_UP:
+		case SDL_EVENT_JOYSTICK_HAT_MOTION:
+			return true;
+		default:
+			return false;
+	}
+}
 
 InputHandler::InputHandler()
 	: enableMouse(settings["input"]["enableMouse"].Bool())
@@ -278,8 +310,12 @@ void InputHandler::processEvents()
 	for(const auto & currentEvent : eventsToProcess)
 		handleCurrentEvent(currentEvent);
 
-	gameControllerHandler->handleUpdate();
-	fingerHandler->handleUpdate();
+	// Story Teller overlay pause: freeze polling-driven input state as well.
+	if(!StoryTellerUi::isPaused())
+	{
+		gameControllerHandler->handleUpdate();
+		fingerHandler->handleUpdate();
+	}
 }
 
 bool InputHandler::ignoreEventsUntilInput()
@@ -466,6 +502,10 @@ void InputHandler::fetchEvents()
 	{
 		// touch events stay normalized and are left alone
 		InputSourceMouse::convertToRenderCoordinates(ev);
+
+		// Story Teller overlay pause: drop gameplay input, keep quit/window/user events alive.
+		if(StoryTellerUi::isPaused() && isStoryTellerGameplayInputEvent(ev.type))
+			continue;
 
 		preprocessEvent(ev);
 	}

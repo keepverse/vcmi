@@ -23,6 +23,8 @@ public:
 	void tapPack(const CPackForServer & pack);
 	/// Queue a lifecycle raw event (e.g. ClientStarted / ClientStopping).
 	void lifecycle(const std::string & name);
+	/// Queue an arbitrary raw event with a JSON object payload (e.g. ui.paused / ui.resumed).
+	void event(const std::string & name, const std::string & payloadJson = "{}");
 	/// Flush pending events best-effort and stop the worker thread.
 	void shutdown();
 

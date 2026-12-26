@@ -15,6 +15,7 @@
 #include "SDL_Extensions.h"
 
 #include "CMT.h"
+#include "StoryTellerUi.h"
 #include "../events/NotificationHandler.h"
 #include "GameEngine.h"
 #include "GameInstance.h"
@@ -46,6 +47,8 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
+
+#include <cstdint>
 
 static constexpr Point heroes3Resolution = Point(800, 600);
 
@@ -478,6 +481,39 @@ void ScreenHandler::initializeWindow()
 	selectDownscalingFilter();
 
 	logGlobal->info("Created renderer %s", SDL_GetRendererName(GpuResources::get().renderer()));
+
+	// Story Teller fork: expose native window state for the `ui status|window` console command.
+	StoryTellerUi::setWindowInfoProvider([this]() -> std::string
+	{
+		if(mainWindow == nullptr)
+			return "{}";
+		int x = 0;
+		int y = 0;
+		int w = 0;
+		int h = 0;
+		SDL_GetWindowPosition(mainWindow, &x, &y);
+		SDL_GetWindowSize(mainWindow, &w, &h);
+		const SDL_WindowFlags flags = SDL_GetWindowFlags(mainWindow);
+		unsigned long long hwnd = 0;
+#ifdef _WIN32
+		hwnd = static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(
+			SDL_GetPointerProperty(SDL_GetWindowProperties(mainWindow), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)));
+#endif
+		const char * mode = "windowed";
+		if(flags & SDL_WINDOW_FULLSCREEN)
+			mode = SDL_GetWindowFullscreenMode(mainWindow) != nullptr ? "exclusive" : "borderless";
+		const bool focused = (flags & SDL_WINDOW_INPUT_FOCUS) != 0;
+		const bool minimized = (flags & SDL_WINDOW_MINIMIZED) != 0;
+		double scale = SDL_GetWindowDisplayScale(mainWindow);
+		if(scale <= 0.0)
+			scale = 1.0;
+		const int dpi = static_cast<int>(scale * 96.0 + 0.5);
+		char buffer[512];
+		std::snprintf(buffer, sizeof(buffer),
+			"{\"hwnd\":%llu,\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d,\"dpi\":%d,\"scale\":%.3f,\"focused\":%s,\"minimized\":%s,\"mode\":\"%s\"}",
+			hwnd, x, y, w, h, dpi, scale, focused ? "true" : "false", minimized ? "true" : "false", mode);
+		return std::string(buffer);
+	});
 }
 
 EUpscalingFilter ScreenHandler::loadUpscalingFilter() const

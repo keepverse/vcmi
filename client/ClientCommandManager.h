@@ -89,6 +89,8 @@ class ClientCommandManager //take mantis #2292 issue about account if thinking a
 	void giveTurn(const PlayerColor &color);
 	// Story Teller agent automation console command: agent <move|endturn|answer|save|quit|status>
 	void handleAgentCommand(std::istringstream & singleWordBuffer);
+	// Story Teller overlay control: ui <pause|resume|status|window>
+	void handleUiCommand(std::istringstream & singleWordBuffer);
 
 public:
 	ClientCommandManager() = default;

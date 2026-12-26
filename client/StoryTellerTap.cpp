@@ -464,6 +464,13 @@ void StoryTellerTap::lifecycle(const std::string & name)
 	impl->enqueue(name, "{}");
 }
 
+void StoryTellerTap::event(const std::string & name, const std::string & payloadJson)
+{
+	if(!impl)
+		return;
+	impl->enqueue(name, payloadJson);
+}
+
 void StoryTellerTap::shutdown()
 {
 	if(impl)

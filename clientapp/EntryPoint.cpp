@@ -189,6 +189,7 @@ int main(int argc, char * argv[])
 		// Dynamic Story Studio fork: direct load for human play, without going through lobby UI.
 		("map", po::value<std::string>(), "load map (e.g. Maps/All for One) and play it directly (human player)")
 		("save", po::value<std::string>(), "load save game (e.g. Saves/my-save) and play it directly (human player)")
+		("overlay-window", po::value<std::string>()->implicit_value("borderless"), "Story Teller fork: force overlay-safe window mode (borderless|windowed), never fullscreen exclusive")
 		("logLocation", po::value<std::string>(), "new location for log files")
 		("spectate,s", "enable spectator interface for AI-only games")
 		("spectate-ignore-hero", "wont follow heroes on adventure map")
@@ -333,6 +334,39 @@ int main(int argc, char * argv[])
 	// Initialize logging based on settings
 	logConfigurator.configure();
 	logGlobal->debug("settings = %s", settings.toJsonNode().toString());
+
+	// Dynamic Story Studio fork: overlay-safe window mode for the Story Teller web overlay.
+	// Fullscreen exclusive owns the display and cannot show top-level overlay windows, so the
+	// overlay path forces borderless fullscreen or windowed (maximized) before the window is created.
+	{
+		std::string overlayMode;
+		if(vm.count("overlay-window"))
+			overlayMode = vm["overlay-window"].as<std::string>();
+		if(overlayMode.empty())
+		{
+			const char * envMode = std::getenv("STORY_TELLER_WINDOW_MODE");
+			if(envMode != nullptr)
+				overlayMode = envMode;
+		}
+		for(char & c : overlayMode)
+			c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+		if(overlayMode == "borderless")
+		{
+			setDisplayMode(EDisplayMode::FULLSCREEN);
+			logGlobal->info("Story Teller overlay window mode: borderless fullscreen");
+		}
+		else if(overlayMode == "windowed")
+		{
+			setDisplayMode(EDisplayMode::WINDOWED);
+			Settings video = settings.write["video"];
+			video["windowMaximized"].Bool() = true;
+			logGlobal->info("Story Teller overlay window mode: windowed maximized");
+		}
+		else if(!overlayMode.empty() && overlayMode != "default")
+		{
+			logGlobal->warn("Unknown Story Teller window mode '%s' (expected borderless|windowed)", overlayMode);
+		}
+	}
 
 	try
 	{
