@@ -11,6 +11,7 @@
 
 #include "../lib/networkPacks/PacksForClient.h"
 #include "../lib/networkPacks/PacksForServer.h"
+#include "../lib/networkPacks/PacksForClientBattle.h"
 
 #include <atomic>
 #include <chrono>
@@ -133,6 +134,21 @@ std::string packName(const T & pack)
 	return name;
 }
 
+std::string buildingIdsJson(const std::set<BuildingID> & ids)
+{
+	std::string out = "[";
+	bool first = true;
+	for(const auto & id : ids)
+	{
+		if(!first)
+			out += ",";
+		first = false;
+		out += num(id.getNum());
+	}
+	out += "]";
+	return out;
+}
+
 std::string packPayloadJson(const CPackForClient & pack)
 {
 	if(auto * p = dynamic_cast<const PlayerStartsTurn *>(&pack))
@@ -153,7 +169,57 @@ std::string packPayloadJson(const CPackForClient & pack)
 		return "{\"player\":" + num(p->player.getNum()) + ",\"windowType\":" + num(static_cast<int>(p->type)) + ",\"components\":" + num(static_cast<long long>(p->components.size())) + "}";
 	if(auto * p = dynamic_cast<const BlockingDialog *>(&pack))
 		return "{\"player\":" + num(p->player.getNum()) + ",\"questionID\":" + num(p->questionID.getNum()) + ",\"selection\":" + boolJson(p->selection()) + ",\"cancel\":" + boolJson(p->cancel()) + ",\"components\":" + num(static_cast<long long>(p->components.size())) + "}";
+	// Object / hero interaction
+	if(auto * p = dynamic_cast<const HeroVisitCastle *>(&pack))
+		return "{\"townId\":" + num(p->tid.getNum()) + ",\"heroId\":" + num(p->hid.getNum()) + ",\"starting\":" + boolJson(p->startVisit) + "}";
+	if(auto * p = dynamic_cast<const RemoveObject *>(&pack))
+		return "{\"objectID\":" + num(p->objectID.getNum()) + ",\"initiator\":" + num(p->initiator.getNum()) + "}";
+	if(auto * p = dynamic_cast<const SetObjectProperty *>(&pack))
+		return "{\"objectID\":" + num(p->id.getNum()) + ",\"property\":" + num(static_cast<int>(p->what)) + "}";
+	if(auto * p = dynamic_cast<const HeroRecruited *>(&pack))
+		return "{\"heroType\":" + num(p->hid.getNum()) + ",\"townId\":" + num(p->tid.getNum()) + ",\"player\":" + num(p->player.getNum()) + ",\"tile\":" + coordJson(p->tile) + "}";
+	if(auto * p = dynamic_cast<const GiveHero *>(&pack))
+		return "{\"heroId\":" + num(p->id.getNum()) + ",\"player\":" + num(p->player.getNum()) + "}";
+	if(auto * p = dynamic_cast<const HeroLevelUp *>(&pack))
+		return "{\"player\":" + num(p->player.getNum()) + ",\"heroId\":" + num(p->heroId.getNum()) + ",\"primarySkill\":" + num(static_cast<int>(p->primskill)) + ",\"moreLevelsFollow\":" + boolJson(p->moreLevelsFollow) + "}";
+	if(auto * p = dynamic_cast<const TeleportDialog *>(&pack))
+		return "{\"questionID\":" + num(p->questionID.getNum()) + ",\"hero\":" + num(p->hero.getNum()) + ",\"exits\":" + num(static_cast<long long>(p->exits.size())) + ",\"impassable\":" + boolJson(p->impassable) + "}";
+	// Building
+	if(auto * p = dynamic_cast<const NewStructures *>(&pack))
+		return "{\"townId\":" + num(p->tid.getNum()) + ",\"built\":" + num(p->built) + ",\"buildings\":" + buildingIdsJson(p->bid) + "}";
+	if(auto * p = dynamic_cast<const RazeStructures *>(&pack))
+		return "{\"townId\":" + num(p->tid.getNum()) + ",\"destroyed\":" + num(p->destroyed) + ",\"buildings\":" + buildingIdsJson(p->bid) + "}";
+	// Combat
+	if(auto * p = dynamic_cast<const BattleStart *>(&pack))
+		return "{\"battleID\":" + num(p->battleID.getNum()) + "}";
+	if(auto * p = dynamic_cast<const BattleEnded *>(&pack))
+		return "{\"battleID\":" + num(p->battleID.getNum()) + ",\"victor\":" + num(p->victor.getNum()) + ",\"loser\":" + num(p->loser.getNum()) + "}";
+	if(auto * p = dynamic_cast<const BattleResult *>(&pack))
+		return "{\"battleID\":" + num(p->battleID.getNum()) + ",\"questionID\":" + num(p->questionID.getNum()) + ",\"result\":" + num(static_cast<int>(p->result)) + ",\"winner\":" + num(static_cast<int>(p->winner)) + ",\"attacker\":" + num(p->attacker.getNum()) + "}";
+	if(auto * p = dynamic_cast<const BattleResultAccepted *>(&pack))
+		return "{\"battleID\":" + num(p->battleID.getNum()) + ",\"winnerSide\":" + num(static_cast<int>(p->winnerSide)) + "}";
+	if(auto * p = dynamic_cast<const BattleResultsApplied *>(&pack))
+		return "{\"battleID\":" + num(p->battleID.getNum()) + ",\"victor\":" + num(p->victor.getNum()) + ",\"loser\":" + num(p->loser.getNum()) + "}";
 	return "{}";
+}
+
+std::string packPayloadJson(const CPackForServer & pack)
+{
+	std::string base = "{\"player\":" + num(pack.player.getNum()) + ",\"requestId\":" + num(pack.requestID);
+	if(auto * p = dynamic_cast<const MoveHero *>(&pack))
+	{
+		const std::string to = p->path.empty() ? "null" : coordJson(p->path.back());
+		return base + ",\"heroId\":" + num(p->hid.getNum()) + ",\"pathLength\":" + num(static_cast<long long>(p->path.size())) + ",\"to\":" + to + "}";
+	}
+	if(auto * p = dynamic_cast<const BuildStructure *>(&pack))
+		return base + ",\"townId\":" + num(p->tid.getNum()) + ",\"buildingId\":" + num(p->bid.getNum()) + "}";
+	if(auto * p = dynamic_cast<const RecruitCreatures *>(&pack))
+		return base + ",\"townId\":" + num(p->tid.getNum()) + ",\"dst\":" + num(p->dst.getNum()) + ",\"creature\":" + num(p->crid.getNum()) + ",\"amount\":" + num(p->amount) + ",\"level\":" + num(p->level) + "}";
+	if(auto * p = dynamic_cast<const DismissHero *>(&pack))
+		return base + ",\"heroId\":" + num(p->hid.getNum()) + "}";
+	if(auto * p = dynamic_cast<const QuestionAnswer *>(&pack))
+		return base + ",\"questionID\":" + num(p->questionID.getNum()) + ",\"reply\":" + (p->reply.has_value() ? num(*p->reply) : "null") + "}";
+	return base + "}";
 }
 
 struct ParsedUrl
@@ -388,7 +454,7 @@ void StoryTellerTap::tapPack(const CPackForServer & pack)
 {
 	if(!impl || !impl->enabled)
 		return;
-	impl->enqueue(packName(pack), "{\"player\":" + num(pack.player.getNum()) + ",\"requestId\":" + num(pack.requestID) + "}");
+	impl->enqueue(packName(pack), packPayloadJson(pack));
 }
 
 void StoryTellerTap::lifecycle(const std::string & name)
