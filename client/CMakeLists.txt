@@ -197,6 +197,7 @@ set(vcmiclientcommon_SRCS
 	CServerHandler.cpp
 	Client.cpp
 	ClientCommandManager.cpp
+	StoryTellerTap.cpp
 	GameChatHandler.cpp
 	HeroMovementController.cpp
 	NetPacksClient.cpp
@@ -431,6 +432,7 @@ set(vcmiclientcommon_HEADERS
 	CServerHandler.h
 	Client.h
 	ClientCommandManager.h
+	StoryTellerTap.h
 	ClientNetPackVisitors.h
 	HeroMovementController.h
 	GameChatHandler.h
@@ -461,6 +463,8 @@ if(WIN32)
 	)
 	set_property(DIRECTORY ${CMAKE_SOURCE_DIR} PROPERTY VS_STARTUP_PROJECT vcmiclientcommon)
 	target_compile_definitions(vcmiclientcommon PRIVATE WINDOWS_IGNORE_PACKING_MISMATCH)
+	# StoryTellerTap raw-event HTTP POST uses WinHTTP on Windows.
+	target_link_libraries(vcmiclientcommon PUBLIC winhttp)
 elseif(IOS)
 	target_link_libraries(vcmiclientcommon PRIVATE
 		iOS_utils

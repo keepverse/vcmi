@@ -458,6 +458,17 @@ int CComponentBox::selectedIndex()
 	return -1;
 }
 
+bool CComponentBox::selectIndex(int index)
+{
+	if(index < 0 || index >= static_cast<int>(components.size()))
+		return false;
+	auto selectable = std::dynamic_pointer_cast<CSelectableComponent>(components[index]);
+	if(!selectable)
+		return false;
+	selectionChanged(selectable);
+	return true;
+}
+
 Point CComponentBox::getOrTextPos(CComponent *left, CComponent *right)
 {
 	int leftSubtitle  = ( left->pos.w -  left->image->pos.w) / 2;

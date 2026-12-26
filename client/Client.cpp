@@ -19,6 +19,7 @@
 #include "battle/BattleInterface.h"
 #include "GameEngine.h"
 #include "GameInstance.h"
+#include "StoryTellerTap.h"
 #include "gui/WindowHandler.h"
 #include "mapView/mapHandler.h"
 
@@ -334,6 +335,7 @@ void CClient::installNewBattleInterface(std::shared_ptr<CBattleGameInterface> ba
 
 void CClient::handlePack(CPackForClient & pack)
 {
+	StoryTellerTap::get().tapPack(pack);
 	ApplyClientNetPackVisitor afterVisitor(*this, gameState());
 	ApplyFirstClientNetPackVisitor beforeVisitor(*this, gameState());
 
@@ -517,6 +519,7 @@ int CClient::sendRequest(const CPackForServer & request, PlayerColor player, boo
 	waitingRequest.pushBack(requestID);
 	request.requestID = requestID;
 	request.player = player;
+	StoryTellerTap::get().tapPack(request);
 	GAME->server().sendGamePack(request);
 	if(vstd::contains(playerint, player))
 		playerint[player]->requestSent(&request, requestID);

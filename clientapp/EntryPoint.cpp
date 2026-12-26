@@ -21,6 +21,7 @@
 #include "../client/CServerHandler.h"
 #include "../client/GameEngine.h"
 #include "../client/GameInstance.h"
+#include "../client/StoryTellerTap.h"
 #include "../client/gui/WindowHandler.h"
 #include "../client/mainmenu/CMainMenu.h"
 #include "render/Graphics.h"
@@ -364,6 +365,9 @@ int main(int argc, char * argv[])
 		// GAME already runs network thread - failed initialization must stop it too, not leave it to static destruction
 		const auto & cleanupEngine = [&logConfigurator]()
 		{
+			StoryTellerTap::get().lifecycle("ClientStopping");
+			StoryTellerTap::get().shutdown();
+
 			if(settings["session"]["headless"].Bool() && GAME->server().client)
 				GAME->server().endGameplay();
 
@@ -513,6 +517,7 @@ int main(int argc, char * argv[])
 			}
 		};
 
+		StoryTellerTap::get().lifecycle("ClientStarted");
 		runMainLoop();
 	}
 	catch (const GameShutdownException &)

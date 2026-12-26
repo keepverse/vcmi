@@ -112,6 +112,8 @@ class CComponentBox : public CIntObject
 public:
 	/// return index of selected item
 	int selectedIndex();
+	/// Story Teller agent: select a selectable component by index (0-based)
+	bool selectIndex(int index);
 
 	/// constructors for non-selectable components
 	CComponentBox(std::vector<std::shared_ptr<CComponent>> components, Rect position);

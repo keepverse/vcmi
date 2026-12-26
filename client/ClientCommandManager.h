@@ -87,6 +87,8 @@ class ClientCommandManager //take mantis #2292 issue about account if thinking a
 	// Prints in Chat the given message
 	void printCommandMessage(const std::string &commandMessage, ELogLevel::ELogLevel messageType = ELogLevel::NOT_SET);
 	void giveTurn(const PlayerColor &color);
+	// Story Teller agent automation console command: agent <move|endturn|answer|save|quit|status>
+	void handleAgentCommand(std::istringstream & singleWordBuffer);
 
 public:
 	ClientCommandManager() = default;
