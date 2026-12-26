@@ -117,6 +117,38 @@ static void prog_help(const po::options_description &opts)
 	std::cout << opts;
 }
 
+// Dynamic Story Studio fork: normalize a direct-load URI to the lobby
+// ScenarioSelection format ("Maps/<name>" / "Saves/<name>", no extension).
+static std::string normalizeDirectLoadURI(std::string uri, const char * dir, const char * ext)
+{
+	auto trim = [](std::string s)
+	{
+		const auto first = s.find_first_not_of(" \t\r\n\"");
+		if(first == std::string::npos)
+			return std::string();
+		const auto last = s.find_last_not_of(" \t\r\n\"");
+		return s.substr(first, last - first + 1);
+	};
+	uri = trim(std::move(uri));
+	const std::string suffix = ext;
+	if(uri.size() > suffix.size())
+	{
+		std::string tail = uri.substr(uri.size() - suffix.size());
+		for(char & c : tail)
+			c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+		if(tail == suffix)
+			uri.erase(uri.size() - suffix.size());
+	}
+	for(char & c : uri)
+	{
+		if(c == '\\')
+			c = '/';
+	}
+	if(uri.find('/') == std::string::npos)
+		uri = std::string(dir) + "/" + uri;
+	return uri;
+}
+
 #if defined(VCMI_WINDOWS) && !defined(__GNUC__) && defined(VCMI_WITH_DEBUG_CONSOLE)
 int wmain(int argc, wchar_t* argv[])
 #elif defined(VCMI_MOBILE)
@@ -153,6 +185,9 @@ int main(int argc, char * argv[])
 		("version,v", "display version information and exit")
 		("testmap", po::value<std::string>(), "")
 		("testsave", po::value<std::string>(), "")
+		// Dynamic Story Studio fork: direct load for human play, without going through lobby UI.
+		("map", po::value<std::string>(), "load map (e.g. Maps/All for One) and play it directly (human player)")
+		("save", po::value<std::string>(), "load save game (e.g. Saves/my-save) and play it directly (human player)")
 		("logLocation", po::value<std::string>(), "new location for log files")
 		("spectate,s", "enable spectator interface for AI-only games")
 		("spectate-ignore-hero", "wont follow heroes on adventure map")
@@ -427,6 +462,18 @@ int main(int argc, char * argv[])
 		{
 			session["testsave"].String() = vm["testsave"].as<std::string>();
 			session["onlyai"].Bool() = true;
+			GAME->server().debugStartTest(session["testsave"].String(), true);
+		}
+		else if(vm.count("map"))
+		{
+			// Dynamic Story Studio fork: human-playable direct load (no onlyAI).
+			session["testmap"].String() = normalizeDirectLoadURI(vm["map"].as<std::string>(), "Maps", ".h3m");
+			GAME->server().debugStartTest(session["testmap"].String(), false);
+		}
+		else if(vm.count("save"))
+		{
+			// Dynamic Story Studio fork: human-playable direct load (no onlyAI).
+			session["testsave"].String() = normalizeDirectLoadURI(vm["save"].as<std::string>(), "Saves", ".vsgm");
 			GAME->server().debugStartTest(session["testsave"].String(), true);
 		}
 		else if (!settings["session"]["headless"].Bool())
