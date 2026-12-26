@@ -1494,6 +1494,61 @@ struct DLL_LINKAGE BlockingDialog : public Question
 	}
 };
 
+// Story Teller universal gateway request: structured interaction context + default options.
+// The client asks the bridge Engine Gateway and answers with RpgInteractionAnswer.
+struct DLL_LINKAGE RpgInteractionOption
+{
+	std::string id;
+	MetaString label;
+	std::string engine;
+	std::string action;
+	std::string paramsJson = "{}";
+
+	template <typename Handler> void serialize(Handler & h)
+	{
+		h & id;
+		h & label;
+		h & engine;
+		h & action;
+		h & paramsJson;
+	}
+};
+
+struct DLL_LINKAGE RpgInteractionRequest : public Question
+{
+	enum { ALLOW_CANCEL = 1 };
+	PlayerColor player;
+	MetaString text;
+	std::string kind;
+	std::string contextJson = "{}";
+	std::vector<RpgInteractionOption> defaultOptions;
+	std::string defaultAction;
+	std::string defaultEngine = "vcmi";
+	ui16 soundID = 0;
+	ui8 flags = 0;
+
+	bool cancel() const
+	{
+		return flags & ALLOW_CANCEL;
+	}
+
+	void visitTyped(ICPackVisitor & visitor) override;
+
+	template <typename Handler> void serialize(Handler & h)
+	{
+		h & questionID;
+		h & player;
+		h & text;
+		h & kind;
+		h & contextJson;
+		h & defaultOptions;
+		h & defaultAction;
+		h & defaultEngine;
+		h & soundID;
+		h & flags;
+	}
+};
+
 struct DLL_LINKAGE GarrisonDialog : public Question
 {
 	ObjectInstanceID objid;

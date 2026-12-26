@@ -101,6 +101,7 @@ public:
 	virtual void visitHeroLevelUp(HeroLevelUp & pack) {}
 	virtual void visitCommanderLevelUp(CommanderLevelUp & pack) {}
 	virtual void visitBlockingDialog(BlockingDialog & pack) {}
+	virtual void visitRpgInteractionRequest(RpgInteractionRequest & pack) {}
 	virtual void visitGarrisonDialog(GarrisonDialog & pack) {}
 	virtual void visitExchangeDialog(ExchangeDialog & pack) {}
 	virtual void visitTeleportDialog(TeleportDialog & pack) {}
@@ -159,6 +160,8 @@ public:
 	virtual void visitHireHero(HireHero & pack) {}
 	virtual void visitBuildBoat(BuildBoat & pack) {}
 	virtual void visitQuestionAnswer(QuestionAnswer & pack) {}
+	virtual void visitRpgInteractionAnswer(RpgInteractionAnswer & pack) {}
+	virtual void visitRpgProvisionRequest(RpgProvisionRequest & pack) {}
 	virtual void visitMakeAction(MakeAction & pack) {}
 	virtual void visitDigWithHero(DigWithHero & pack) {}
 	virtual void visitCastAdvSpell(CastAdvSpell & pack) {}

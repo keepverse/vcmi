@@ -625,6 +625,9 @@ void ClientCommandManager::processCommand(const std::string & message, bool call
 	else if(commandName == "ui")
 		StoryTellerCommands::handleUiCommand(singleWordBuffer);
 
+	else if(commandName == "rpg")
+		StoryTellerCommands::handleRpgCommand(singleWordBuffer);
+
 	else
 	{
 		if (!commandName.empty() && !vstd::iswithin(commandName[0], 0, ' ')) // filter-out debugger/IDE noise

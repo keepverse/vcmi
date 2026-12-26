@@ -11,6 +11,7 @@
 #include "VisitActivities.h"
 
 #include "../../lib/CPlayerState.h"
+#include "../../lib/StoryTellerRpg.h"
 #include "../../lib/gameState/CGameState.h"
 #include "../../lib/mapObjects/CGHeroInstance.h"
 #include "../../lib/mapObjects/CGPandoraBox.h"
@@ -77,6 +78,61 @@ void MapObjectVisitActivity::startVisit()
 	hv.player = hero->tempOwner;
 	hv.starting = true;
 	gh->sendAndApply(hv);
+
+	// Managed RPG mode: every non-monster/non-town object visit is a gateway decision before
+	// any native capture/battle/reward mutation. Monsters and towns have their own menus.
+	if(isRpgManaged(gh->gameState().getStartInfo()) && object->ID != Obj::MONSTER && object->ID != Obj::TOWN)
+	{
+		RpgInteractionRequest request;
+		request.player = hero->getOwner();
+		request.kind = "object.interaction";
+		request.text = object->getHoverText(hero);
+		request.text.appendRawString("\n\n");
+		request.text.appendTextID("vcmi.rpg.objectMenu.prompt");
+		request.defaultEngine = "vcmi";
+		request.defaultAction = "show_options";
+
+		JsonNode context;
+		context["heroId"] = JsonNode(visitingHero.getNum());
+		context["objectId"] = JsonNode(visitedObject.getNum());
+		context["objectType"] = JsonNode(object->ID.getNum());
+		context["player"] = JsonNode(hero->getOwner().getNum());
+		request.contextJson = context.toCompactString();
+
+		RpgInteractionOption interact;
+		interact.id = "interact";
+		interact.label = MetaString::createFromTextID("vcmi.rpg.objectMenu.interact");
+		interact.engine = "vcmi";
+		interact.action = "interact";
+		RpgInteractionOption leave;
+		leave.id = "leave";
+		leave.label = MetaString::createFromTextID("vcmi.rpg.monsterMenu.leave");
+		leave.engine = "vcmi";
+		leave.action = "leave";
+		request.defaultOptions = {interact, leave};
+
+		gh->showRpgInteraction(&request, [this](const RpgResolution & resolution)
+		{
+			if(resolution.action == "rpg_combat" || resolution.action == "leave" || resolution.action == "go_alone")
+			{
+				logGlobal->info("RPG object visit resolved without native VCMI interaction: action=%s", resolution.action);
+				return;
+			}
+			runNativeVisit();
+		});
+		return;
+	}
+
+	runNativeVisit();
+}
+
+void MapObjectVisitActivity::runNativeVisit()
+{
+	const auto * object = gh->gameInfo().getObj(visitedObject);
+	const auto * hero = gh->gameState().getHero(visitingHero);
+
+	if(!object || !hero)
+		throw std::runtime_error("Visit started without its object or hero");
 
 	// The object continues from here. A dialog or battle that it starts is pushed on top
 	// of this routine, which resumes once that child is done.

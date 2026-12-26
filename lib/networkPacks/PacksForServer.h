@@ -702,6 +702,46 @@ struct DLL_LINKAGE QuestionAnswer : public CPackForServer
 	}
 };
 
+struct DLL_LINKAGE RpgInteractionAnswer : public CPackForServer
+{
+	QuestionID questionID;
+	std::string requestId;
+	std::string engine;
+	std::string action;
+	std::string optionId;
+	std::string paramsJson = "{}";
+	bool fallback = false;
+
+	void visitTyped(ICPackVisitor & visitor) override;
+
+	template <typename Handler> void serialize(Handler & h)
+	{
+		h & static_cast<CPackForServer &>(*this);
+		h & questionID;
+		h & requestId;
+		h & engine;
+		h & action;
+		h & optionId;
+		h & paramsJson;
+		h & fallback;
+	}
+};
+
+struct DLL_LINKAGE RpgProvisionRequest : public CPackForServer
+{
+	std::string requestId;
+	std::string paramsJson = "{}";
+
+	void visitTyped(ICPackVisitor & visitor) override;
+
+	template <typename Handler> void serialize(Handler & h)
+	{
+		h & static_cast<CPackForServer &>(*this);
+		h & requestId;
+		h & paramsJson;
+	}
+};
+
 struct DLL_LINKAGE MakeAction : public CPackForServer
 {
 	MakeAction() = default;

@@ -784,6 +784,12 @@ void ApplyClientNetPackVisitor::visitCommanderLevelUp(CommanderLevelUp & pack)
 	callOnlyThatInterface(cl, pack.player, &CGameInterface::commanderGotLevel, commander, pack.skills, pack.moreLevelsFollow, pack.questionID);
 }
 
+void ApplyClientNetPackVisitor::visitRpgInteractionRequest(RpgInteractionRequest & pack)
+{
+	if(!callOnlyThatInterface(cl, pack.player, &CGameInterface::showRpgInteraction, pack))
+		logNetwork->warn("We received RPG interaction request for not our player...");
+}
+
 void ApplyClientNetPackVisitor::visitBlockingDialog(BlockingDialog & pack)
 {
 	std::string str = pack.text.toString(&GAME->translator());

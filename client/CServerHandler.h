@@ -117,6 +117,8 @@ class CServerHandler final : public IServerAPI, public LobbyInfo, public INetwor
 	bool reloadModsForScenarioToStart = false;
 	/// Story Teller fork: send rpgMode with the next direct-load start
 	bool pendingRpgMode = false;
+	/// Story Teller fork: gateway handshake enabled managed mode for the next direct-load start
+	bool pendingRpgManaged = false;
 	std::vector<std::string> localPlayerNames;
 	/// Quick save of the running game can be loaded, as reported by the server
 	bool quickSaveAvailable = false;

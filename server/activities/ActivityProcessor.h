@@ -128,6 +128,7 @@ public:
 	/// the stack: the server may have pushed something else between sending the question and
 	/// receiving the answer, and rejecting the reply would leave both sides waiting forever.
 	ReplyOutcome submitReply(QuestionID questionID, PlayerColor player, std::optional<int32_t> reply);
+	ReplyOutcome submitRpgReply(QuestionID questionID, PlayerColor player, const RpgResolution & reply);
 
 	/// Multi-line dump of every player's stack, for diagnosing a stuck player.
 	std::string describeStacks() const;

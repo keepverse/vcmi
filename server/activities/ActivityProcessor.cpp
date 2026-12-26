@@ -393,6 +393,39 @@ ReplyOutcome ActivityProcessor::submitReply(QuestionID questionID, PlayerColor p
 	return ReplyOutcome::Accepted;
 }
 
+ReplyOutcome ActivityProcessor::submitRpgReply(QuestionID questionID, PlayerColor player, const RpgResolution & reply)
+{
+	auto activity = getActivity(questionID, player);
+
+	if(!activity)
+	{
+		if(wasRecentlyCompleted(player, questionID))
+			return ReplyOutcome::IgnoredAlreadyCompleted;
+
+		if(getActivity(questionID))
+			return ReplyOutcome::RejectedWrongPlayer;
+
+		return ReplyOutcome::RejectedUnknownActivity;
+	}
+
+	if(!activity->endsByPlayerAnswer() || !activity->acceptsJsonAnswer())
+		return ReplyOutcome::RejectedNotAnswerable;
+
+	if(!activity->acceptsAnswerFrom(player))
+		return ReplyOutcome::RejectedWrongPlayer;
+
+	if(activity->isAnswered())
+		return ReplyOutcome::IgnoredAlreadyAnswered;
+
+	if(!activity->acceptsRpgResolution(reply))
+		return ReplyOutcome::RejectedInvalidAnswer;
+
+	activity->rpgAnswer = reply;
+	activity->answeredBy = player;
+	settleIfOutermost();
+	return ReplyOutcome::Accepted;
+}
+
 std::string ActivityProcessor::describeStacks() const
 {
 	std::string result;

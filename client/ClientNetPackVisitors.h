@@ -69,6 +69,7 @@ public:
 	void visitHeroLevelUp(HeroLevelUp & pack) override;
 	void visitCommanderLevelUp(CommanderLevelUp & pack) override;
 	void visitBlockingDialog(BlockingDialog & pack) override;
+	void visitRpgInteractionRequest(RpgInteractionRequest & pack) override;
 	void visitGarrisonDialog(GarrisonDialog & pack) override;
 	void visitExchangeDialog(ExchangeDialog & pack) override;
 	void visitTeleportDialog(TeleportDialog & pack) override;

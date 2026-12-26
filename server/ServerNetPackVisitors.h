@@ -63,6 +63,8 @@ public:
 	void visitHireHero(HireHero & pack) override;
 	void visitBuildBoat(BuildBoat & pack) override;
 	void visitQuestionAnswer(QuestionAnswer & pack) override;
+	void visitRpgInteractionAnswer(RpgInteractionAnswer & pack) override;
+	void visitRpgProvisionRequest(RpgProvisionRequest & pack) override;
 	void visitMakeAction(MakeAction & pack) override;
 	void visitDigWithHero(DigWithHero & pack) override;
 	void visitCastAdvSpell(CastAdvSpell & pack) override;

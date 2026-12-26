@@ -26,6 +26,7 @@
 #include "../lib/logging/VisualLogger.h"
 #include "../lib/mapObjects/CGHeroInstance.h"
 #include "../lib/mapObjects/CGObjectInstance.h"
+#include "../lib/networkPacks/PacksForServer.h"
 #include "../lib/pathfinder/CGPathNode.h"
 
 #include <limits>
@@ -534,6 +535,41 @@ void StoryTellerCommands::handleAgentCommand(std::istringstream & singleWordBuff
 	{
 		std::cout << "agent: unknown subcommand (move|attack|quickcombat|answer|endturn|save|quit|status)\n";
 	}
+}
+
+void StoryTellerCommands::handleRpgCommand(std::istringstream & singleWordBuffer)
+{
+	std::string subcommand;
+	singleWordBuffer >> subcommand;
+	for(char & c : subcommand)
+		c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+
+	if(subcommand == "provision")
+	{
+		std::string json;
+		std::getline(singleWordBuffer, json);
+		const size_t first = json.find_first_not_of(" \t\r\n");
+		if(first == std::string::npos)
+		{
+			std::cout << "rpg: provision json required\n";
+			return;
+		}
+		json.erase(0, first);
+		ENGINE->dispatchMainThread([json]() {
+			if(!GAME || !GAME->interface() || !GAME->interface()->cb)
+			{
+				agentLog("rpg provision: no active player interface");
+				return;
+			}
+			RpgProvisionRequest pack;
+			pack.requestId = "provision-console";
+			pack.paramsJson = json;
+			GAME->interface()->cb->sendRpgProvisionRequest(pack);
+			agentLog("rpg provision: requested");
+		});
+		return;
+	}
+	std::cout << "rpg: unknown subcommand (provision)\n";
 }
 
 void StoryTellerCommands::handleUiCommand(std::istringstream & singleWordBuffer)

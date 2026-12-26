@@ -37,6 +37,7 @@ std::string Activity::typeName() const
 		case ActivityType::TownSelection:          return "TownSelection";
 		case ActivityType::ScriptDialog:           return "ScriptDialog";
 		case ActivityType::LuaScript:              return "LuaScript";
+		case ActivityType::RpgInteraction:         return "RpgInteraction";
 		default:                                return "Unknown";
 	}
 }
@@ -126,6 +127,16 @@ bool Activity::acceptsAnswer(int32_t answer) const
 	return true;
 }
 
+bool Activity::acceptsJsonAnswer() const
+{
+	return false;
+}
+
+bool Activity::acceptsRpgResolution(const RpgResolution & resolution) const
+{
+	return acceptsJsonAnswer();
+}
+
 bool Activity::acceptsAnswerFrom(PlayerColor player) const
 {
 	return true;
@@ -167,6 +178,8 @@ bool Activity::blockAllButReply(const CPackForServer * pack) const
 {
 	//We accept only activity replies from correct player
 	if(auto reply = dynamic_cast<const QuestionAnswer*>(pack))
+		return !vstd::contains(players, reply->player);
+	if(auto reply = dynamic_cast<const RpgInteractionAnswer*>(pack))
 		return !vstd::contains(players, reply->player);
 
 	return true;

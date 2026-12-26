@@ -163,17 +163,65 @@ void CGCreature::onHeroVisit(IGameEventCallback & gameEvents, const CGHeroInstan
 {
 	if(isRpgMode(cb->getStartInfo()))
 	{
-		// RPG mode: every monster interaction is a menu, never an automatic fight.
-		BlockingDialog menu(true, false);
-		menu.player = h->tempOwner;
+		MetaString menuText;
 		if(!message.empty())
 		{
-			menu.text = message;
-			menu.text.appendRawString("\n\n");
+			menuText = message;
+			menuText.appendRawString("\n\n");
 		}
-		menu.text.append(getHoverText(h));
-		menu.text.appendRawString("\n\n");
-		menu.text.appendTextID("vcmi.rpg.monsterMenu.prompt");
+		menuText.append(getHoverText(h));
+		menuText.appendRawString("\n\n");
+		menuText.appendTextID("vcmi.rpg.monsterMenu.prompt");
+
+		if(isRpgManaged(cb->getStartInfo()))
+		{
+			// Managed RPG mode: the universal gateway supplies options/engine routing.
+			RpgInteractionRequest request;
+			request.player = h->tempOwner;
+			request.text = menuText;
+			request.kind = "monster.encounter";
+			request.defaultEngine = "vcmi";
+			request.defaultAction = "show_options";
+
+			JsonNode context;
+			context["heroId"] = JsonNode(h->id.getNum());
+			context["objectId"] = JsonNode(id.getNum());
+			context["player"] = JsonNode(h->tempOwner.getNum());
+			context["monsterId"] = JsonNode(getCreatureID().getNum());
+			request.contextJson = context.toCompactString();
+
+			RpgInteractionOption attack;
+			attack.id = "vcmi_attack";
+			attack.label = MetaString::createFromTextID("vcmi.rpg.monsterMenu.attack");
+			attack.engine = "vcmi";
+			attack.action = "vcmi_battle";
+			RpgInteractionOption leave;
+			leave.id = "leave";
+			leave.label = MetaString::createFromTextID("vcmi.rpg.monsterMenu.leave");
+			leave.engine = "vcmi";
+			leave.action = "leave";
+			request.defaultOptions = {attack, leave};
+
+			const ObjectInstanceID heroId = h->id;
+			const ObjectInstanceID monsterId = id;
+			const CGCreature * self = this;
+			gameEvents.showRpgInteraction(&request, [self, &gameEvents, heroId, monsterId](const RpgResolution & resolution)
+			{
+				const CGHeroInstance * hero = self->cb->getHero(heroId);
+				const auto * monster = dynamic_cast<const CGCreature *>(self->cb->getObjInstance(monsterId));
+				if(!hero || !monster)
+					return;
+				if(resolution.action == "vcmi_battle")
+					monster->fight(gameEvents, hero);
+				// leave / rpg_combat: handled by later routing stages; no automatic VCMI battle.
+			});
+			return;
+		}
+
+		// RPG fallback mode (no live gateway): native two-option menu.
+		BlockingDialog menu(true, false);
+		menu.player = h->tempOwner;
+		menu.text = menuText;
 		menu.options.emplace_back(MetaString::createFromTextID("vcmi.rpg.monsterMenu.attack"));
 		menu.options.emplace_back(MetaString::createFromTextID("vcmi.rpg.monsterMenu.leave"));
 		gameEvents.showBlockingDialog(&menu);

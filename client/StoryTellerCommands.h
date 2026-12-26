@@ -12,4 +12,5 @@ namespace StoryTellerCommands
 {
 void handleAgentCommand(std::istringstream & singleWordBuffer);
 void handleUiCommand(std::istringstream & singleWordBuffer);
+void handleRpgCommand(std::istringstream & singleWordBuffer);
 }

@@ -62,6 +62,28 @@ int CCallback::sendQuestionAnswer(std::optional<int32_t> reply, QuestionID quest
 	return sendRequest(pack);
 }
 
+int CCallback::sendRpgInteractionAnswer(const RpgInteractionAnswer & answer)
+{
+	THROW_IF_CALLED_WITH_PLAYER();
+	if(answer.questionID == QuestionID(-1))
+	{
+		logGlobal->error("Cannot answer RPG interaction -1!");
+		return -1;
+	}
+
+	RpgInteractionAnswer pack = answer;
+	pack.player = getPlayerID().value();
+	return sendRequest(pack);
+}
+
+int CCallback::sendRpgProvisionRequest(const RpgProvisionRequest & request)
+{
+	THROW_IF_CALLED_WITH_PLAYER();
+	RpgProvisionRequest pack = request;
+	pack.player = getPlayerID().value();
+	return sendRequest(pack);
+}
+
 void CCallback::recruitCreatures(const CGDwelling * obj, const CArmedInstance * dst, CreatureID ID, ui32 amount, si32 level)
 {
 	// TODO exception for neutral dwellings shouldn't be hardcoded

@@ -14,6 +14,8 @@
 #include "IGameActionCallback.h"
 
 class IBattlePacksReceiver;
+struct RpgInteractionAnswer;
+struct RpgProvisionRequest;
 
 class DLL_LINKAGE CCallback final : public CPlayerSpecificInfoCallback, public CBattleCallback, public IGameActionCallback
 {
@@ -42,6 +44,8 @@ public:
 	bool teleportHero(const CGHeroInstance *who, const CGTownInstance *where);
 	int selectionMade(int selection, QuestionID questionID) override;
 	int sendQuestionAnswer(std::optional<int32_t> reply, QuestionID questionID) override;
+	int sendRpgInteractionAnswer(const RpgInteractionAnswer & answer);
+	int sendRpgProvisionRequest(const RpgProvisionRequest & request);
 	int swapCreatures(const CArmedInstance *s1, const CArmedInstance *s2, SlotID p1, SlotID p2) override;
 	int mergeOrSwapStacks(const CArmedInstance *s1, const CArmedInstance *s2, SlotID p1, SlotID p2) override; //first goes to the second
 	int mergeStacks(const CArmedInstance *s1, const CArmedInstance *s2, SlotID p1, SlotID p2) override; //first goes to the second

@@ -18,6 +18,7 @@
 #include "GameInstance.h"
 #include "LobbyClientNetPackVisitors.h"
 #include "ServerRunner.h"
+#include "StoryTellerGateway.h"
 #include "Discord.h"
 
 #include "globalLobby/GlobalLobbyClient.h"
@@ -231,6 +232,7 @@ void CServerHandler::resetStateForLobby(EStartMode mode, ESelectionScreen screen
 	loadMode = ELoadMode::NONE;
 	scenarioToStart.reset();
 	pendingRpgMode = false;
+	pendingRpgManaged = false;
 	campaignToStart.reset();
 	// si is replaced below - texts of the previous lobby must not shadow those of the next one
 	lobbyTextOverlays.clear();
@@ -1078,7 +1080,11 @@ void CServerHandler::debugStartTest(std::string filename, bool save, bool rpgMod
 		resetStateForLobby(EStartMode::NEW_GAME, ESelectionScreen::newGame, EServerMode::LOCAL, {});
 		selection.type = ScenarioSelection::EType::MAP;
 	}
-	pendingRpgMode = rpgMode && !save;
+	// Story Teller: a live gateway handshake automatically enables RPG managed mode;
+	// --rpg remains a test/fallback override when no gateway is available.
+	const StoryTellerGatewayHandshake gatewayHandshake = StoryTellerGateway::get().handshake();
+	pendingRpgMode = (rpgMode || (gatewayHandshake.ok && gatewayHandshake.rpgMode)) && !save;
+	pendingRpgManaged = gatewayHandshake.ok && gatewayHandshake.managed;
 	startScenarioAfterConnection(selection, true);
 
 	if(settings["session"]["donotstartserver"].Bool())

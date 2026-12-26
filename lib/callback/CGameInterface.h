@@ -21,6 +21,7 @@ class CCommanderInstance;
 
 using TTeleportExitsList = std::vector<std::pair<ObjectInstanceID, int3>>;
 class MetaString;
+struct RpgInteractionRequest;
 
 /// Central class for managing human player / AI interface logic
 class DLL_LINKAGE CGameInterface : public CBattleGameInterface, public IGameEventsReceiver
@@ -42,6 +43,10 @@ public:
 	// Show a menu of text options. After making a choice, CCallback::selectionMade should be called
 	// with the 1-based option index (or 0 for cancel when allowed) and questionID.
 	virtual void showChoiceDialog(const std::string &text, const std::vector<std::string> &options, QuestionID questionID, const int soundID, bool cancel);
+
+	// Story Teller universal gateway interaction. Human interface resolves it via the bridge
+	// and answers with RpgInteractionAnswer; default is a no-op for non-human interfaces.
+	virtual void showRpgInteraction(const RpgInteractionRequest & request);
 
 	// all stacks operations between these objects become allowed, interface has to call onEnd when done
 	virtual void showGarrisonDialog(const CArmedInstance *up, const CGHeroInstance *down, QuestionID questionID, const MetaString & customTitle) = 0;

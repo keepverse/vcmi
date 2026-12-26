@@ -264,12 +264,16 @@ void ApplyOnLobbyHandlerNetPackVisitor::visitLobbyUpdateState(LobbyUpdateState &
 		}
 
 		handler.scenarioToStart.reset();
-		if(handler.pendingRpgMode)
+		if(handler.pendingRpgMode || handler.pendingRpgManaged)
 		{
 			ExtraOptionsInfo info = handler.si->extraOptionsInfo;
-			info.rpgMode = true;
+			if(handler.pendingRpgMode)
+				info.rpgMode = true;
+			if(handler.pendingRpgManaged)
+				info.rpgManaged = true;
 			handler.setExtraOptionsInfo(info);
 			handler.pendingRpgMode = false;
+			handler.pendingRpgManaged = false;
 		}
 		handler.sendStartGame();
 	}

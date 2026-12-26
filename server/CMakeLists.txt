@@ -11,6 +11,7 @@ set(vcmiservercommon_SRCS
 		activities/LuaScriptActivity.cpp
 		activities/MapActivities.cpp
 		activities/SpellActivities.cpp
+		activities/StoryTellerActivities.cpp
 		activities/VisitActivities.cpp
 		activities/ActivityProcessor.cpp
 
@@ -47,6 +48,7 @@ set(vcmiservercommon_HEADERS
 		activities/LuaScriptActivity.h
 		activities/MapActivities.h
 		activities/SpellActivities.h
+		activities/StoryTellerActivities.h
 		activities/VisitActivities.h
 		activities/ActivityProcessor.h
 

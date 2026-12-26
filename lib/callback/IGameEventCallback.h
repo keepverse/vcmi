@@ -11,8 +11,10 @@
 
 #include "../GameConstants.h"
 #include "../networkPacks/ObjProperty.h"
+#include "../StoryTellerRpg.h"
 
 #include <vcmi/scripting/ApiTags.h>
+#include <functional>
 
 class int3;
 class JsonNode;
@@ -26,6 +28,7 @@ struct ArtifactLocation;
 struct InfoWindow;
 struct TeleportDialog;
 struct BlockingDialog;
+struct RpgInteractionRequest;
 struct StackLocation;
 
 class CStackBasicDescriptor;
@@ -87,6 +90,10 @@ public:
 	virtual void changeSecSkill(const CGHeroInstance * hero, SecondarySkill which, int val, ChangeValueMode mode)=0;
 	/// Shows a dialog to the player. The answer is delivered to the object being visited.
 	virtual void showBlockingDialog(BlockingDialog *iw) =0;
+
+	/// Story Teller universal gateway interaction: asks the client/gateway for a structured
+	/// resolution and invokes the callback once answered (server authoritative).
+	virtual void showRpgInteraction(RpgInteractionRequest * request, std::function<void(const RpgResolution &)> callback) = 0;
 
 	/// Stores the object's own record of where its visit stopped. It is handed back once the
 	/// activity that suspended the visit finishes, so that the object does not have to deduce

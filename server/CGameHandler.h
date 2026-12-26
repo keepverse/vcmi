@@ -73,6 +73,9 @@ public:
 	std::unique_ptr<StatisticDataSet> statistics;
 	std::unique_ptr<SpellCastEnvironment> spellEnv;
 	std::shared_ptr<CGameState> gs;
+	/// Depth of active gateway resolution callbacks; native startBattle inside a resolved
+	/// interaction is already engine-approved and must not ask the gateway a second time.
+	int rpgResolutionDepth = 0;
 
 	//use enums as parameters, because doMove(sth, true, false, true) is not readable
 	enum EGuardLook {CHECK_FOR_GUARDS, IGNORE_GUARDS};
@@ -133,6 +136,11 @@ public:
 	void changeSecSkill(const CGHeroInstance * hero, SecondarySkill which, int val, ChangeValueMode mode) override;
 
 	void showBlockingDialog(BlockingDialog *iw) override;
+	void showRpgInteraction(RpgInteractionRequest * request, std::function<void(const RpgResolution &)> callback) override;
+	void showRpgLifecycle(const std::string & kind, PlayerColor player, const JsonNode & context);
+	bool respawnRpgHero(PlayerColor player, const JsonNode & context, const JsonNode & params);
+	bool applyRpgProvision(const RpgProvisionRequest & pack);
+	void finalizeRpgSession(PlayerColor player, const std::string & reason);
 	void setVisitState(const CGHeroInstance * hero, const JsonNode & state) override;
 	void showScriptDialog(BlockingDialog *iw) override;
 	void showTeleportDialog(TeleportDialog *iw) override;
@@ -232,6 +240,7 @@ public:
 	bool hasBothPlayersAtSameConnection(PlayerColor left, PlayerColor right) const;
 
 	bool answerQuestion( QuestionID questionID, std::optional<int32_t> reply, PlayerColor player );
+	bool answerRpgInteraction(const RpgInteractionAnswer & pack);
 	bool buildBoat( ObjectInstanceID objid, PlayerColor player );
 	bool setFormation( ObjectInstanceID hid, EArmyFormation formation );
 	bool setTactics( ObjectInstanceID hid, bool enabled );

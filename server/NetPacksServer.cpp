@@ -456,6 +456,22 @@ void ApplyGhNetPackVisitor::visitQuestionAnswer(QuestionAnswer & pack)
 	result = gh.answerQuestion(pack.questionID, pack.reply, pack.player);
 }
 
+void ApplyGhNetPackVisitor::visitRpgInteractionAnswer(RpgInteractionAnswer & pack)
+{
+	gh.throwIfWrongPlayer(connection, &pack);
+
+	if(pack.questionID == QuestionID::NONE)
+		gh.throwAndComplain(connection, "Cannot answer an RPG interaction with id -1!");
+
+	result = gh.answerRpgInteraction(pack);
+}
+
+void ApplyGhNetPackVisitor::visitRpgProvisionRequest(RpgProvisionRequest & pack)
+{
+	gh.throwIfWrongPlayer(connection, &pack);
+	result = gh.applyRpgProvision(pack);
+}
+
 void ApplyGhNetPackVisitor::visitSaveLocalState(SaveLocalState & pack)
 {
 	gh.throwIfWrongPlayer(connection, &pack);

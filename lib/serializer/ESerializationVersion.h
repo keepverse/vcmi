@@ -91,13 +91,14 @@ enum class ESerializationVersion : int32_t
 	REPEATABLE_QUESTS, // quests store whether they can be completed more than once
 	MAP_GEN_TEMPLATE_PACK, // CMapGenOptions selected template pack id
 	STORY_TELLER_RPG, // Story Teller RPG mode flag and choice dialog options
+	STORY_TELLER_RPG_MANAGED, // Story Teller RPG managed mode flag and gateway interaction packs
 
 	RELEASE_170 = HOTA_MAP_STACK_COUNT,
 	RELEASE_174 = CUSTOM_GARRISON_TITLE,
 
 	MINIMAL = RELEASE_170,
 	MINIMAL_LOBBY = SCENARIO_LIST_STATUS, // client and server of lobby reject each other below this version
-	CURRENT = STORY_TELLER_RPG,
+	CURRENT = STORY_TELLER_RPG_MANAGED,
 };
 
 static_assert(ESerializationVersion::MINIMAL <= ESerializationVersion::CURRENT, "Invalid serialization version definition!");

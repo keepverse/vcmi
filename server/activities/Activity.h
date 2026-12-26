@@ -10,6 +10,7 @@
 #pragma once
 
 #include "../../lib/constants/EntityIdentifiers.h"
+#include "../../lib/StoryTellerRpg.h"
 #include <boost/container/small_vector.hpp>
 
 struct CPackForServer;
@@ -44,6 +45,7 @@ enum class ActivityType : uint8_t
 	TownSelection,
 	ScriptDialog,
 	LuaScript,
+	RpgInteraction,
 	Unknown
 };
 
@@ -101,7 +103,7 @@ public:
 	/// reply is stored and applied once the activity is exposed.
 	bool isAnswered() const
 	{
-		return answeredBy.has_value();
+		return answeredBy.has_value() || rpgAnswer.has_value();
 	}
 
 	/// Answered, or done on its own. The processor removes it from each stack where it is on top.
@@ -125,6 +127,9 @@ public:
 
 	/// Whether the answer is one of those the player was offered.
 	virtual bool acceptsAnswer(int32_t answer) const;
+	/// Whether this activity accepts a structured gateway resolution instead of an int answer.
+	virtual bool acceptsJsonAnswer() const;
+	virtual bool acceptsRpgResolution(const RpgResolution & resolution) const;
 
 	/// Whether this player may end the activity by answering.
 	virtual bool acceptsAnswerFrom(PlayerColor player) const;
@@ -181,6 +186,10 @@ private:
 	ActivityType type = ActivityType::Unknown;
 	std::optional<PlayerColor> answeredBy;
 	bool finished = false;
+
+protected:
+	/// Structured answer stored by ActivityProcessor::submitRpgReply and consumed in onRemoval.
+	std::optional<RpgResolution> rpgAnswer;
 
 protected:
 	QuestionID activeQuestionID = QuestionID::NONE; ///< the last question asked, kept after the answer to recognize late replies

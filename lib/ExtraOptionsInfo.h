@@ -18,6 +18,8 @@ struct DLL_LINKAGE ExtraOptionsInfo
 	bool recordGame = false;
 	/// Story Teller RPG mode: single hero, no town/army/other players, hero death is the only loss
 	bool rpgMode = false;
+	/// Story Teller RPG managed mode: enabled automatically by a live gateway handshake; FSM owns lifecycle
+	bool rpgManaged = false;
 
 	bool operator == (const ExtraOptionsInfo & other) const = default;
 
@@ -34,5 +36,9 @@ struct DLL_LINKAGE ExtraOptionsInfo
 			h & rpgMode;
 		else
 			rpgMode = false;
+		if(h.hasFeature(Handler::Version::STORY_TELLER_RPG_MANAGED))
+			h & rpgManaged;
+		else
+			rpgManaged = false;
 	}
 };

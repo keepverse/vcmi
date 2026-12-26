@@ -426,6 +426,11 @@ void BlockingDialog::visitTyped(ICPackVisitor & visitor)
 	visitor.visitBlockingDialog(*this);
 }
 
+void RpgInteractionRequest::visitTyped(ICPackVisitor & visitor)
+{
+	visitor.visitRpgInteractionRequest(*this);
+}
+
 void GarrisonDialog::visitTyped(ICPackVisitor & visitor)
 {
 	visitor.visitGarrisonDialog(*this);
@@ -719,6 +724,16 @@ void BuildBoat::visitTyped(ICPackVisitor & visitor)
 void QuestionAnswer::visitTyped(ICPackVisitor & visitor)
 {
 	visitor.visitQuestionAnswer(*this);
+}
+
+void RpgInteractionAnswer::visitTyped(ICPackVisitor & visitor)
+{
+	visitor.visitRpgInteractionAnswer(*this);
+}
+
+void RpgProvisionRequest::visitTyped(ICPackVisitor & visitor)
+{
+	visitor.visitRpgProvisionRequest(*this);
 }
 
 void MakeAction::visitTyped(ICPackVisitor & visitor)

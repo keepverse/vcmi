@@ -1392,6 +1392,9 @@ EVictoryLossCheckResult CGameState::checkForVictoryAndLoss(const PlayerColor & p
 	{
 		if (p->enteredLosingCheatCode)
 			return EVictoryLossCheckResult::defeat(messageLostSelf, messageLostOther);
+		// Managed mode: FSM owns hero lifecycle, VCMI must not end the session on hero loss.
+		if (isRpgManaged(scenarioOps.get()))
+			return EVictoryLossCheckResult();
 		if (p->getHeroes().empty())
 			return EVictoryLossCheckResult::defeat(MetaString::createFromTextID("vcmi.rpg.heroDefeated"), messageLostOther);
 		return EVictoryLossCheckResult();
@@ -1623,6 +1626,8 @@ bool CGameState::checkForStandardLoss(const PlayerColor & player) const
 {
 	//std loss condition is: player lost all towns and heroes
 	const PlayerState & pState = *CGameInfoCallback::getPlayerState(player);
+	if (isRpgManaged(scenarioOps.get()))
+		return false;
 	if (isRpgMode(scenarioOps.get()))
 		return pState.getHeroes().empty();
 	return pState.checkVanquished();

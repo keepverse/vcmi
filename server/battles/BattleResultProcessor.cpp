@@ -9,6 +9,9 @@
  */
 #include "StdInc.h"
 #include "BattleResultProcessor.h"
+
+#include "../../lib/StoryTellerRpg.h"
+#include "../../lib/json/JsonNode.h"
 #include "battle/BattleInfo.h"
 
 #include "../CGameHandler.h"
@@ -660,6 +663,24 @@ void BattleResultProcessor::battleFinalize(const BattleID & battleID, const Batt
 
 	//handle victory/loss of engaged players
 	gameHandler->checkVictoryLossConditions({finishingBattle->loser, finishingBattle->victor});
+
+	// Story Teller managed RPG mode: after native VCMI battle removal/retreat/surrender,
+	// emit a structured lifecycle event for the outer FSM instead of terminal defeat.
+	if(isRpgManaged(gameHandler->gameState().getStartInfo()) && loserHero && finishingBattle->loser.isValidPlayer())
+	{
+		const std::string kind = result.result == EBattleResult::ESCAPE ? "hero.retreat" :
+			result.result == EBattleResult::SURRENDER ? "hero.surrender" : "hero.death";
+		JsonNode context;
+		context["heroType"] = JsonNode(loserHero->getHeroTypeID().getNum());
+		JsonNode heroPos;
+		heroPos["x"] = JsonNode(loserHero->visitablePos().x);
+		heroPos["y"] = JsonNode(loserHero->visitablePos().y);
+		heroPos["z"] = JsonNode(loserHero->visitablePos().z);
+		context["heroPos"] = heroPos;
+		context["battleID"] = JsonNode(battleID.getNum());
+		context["result"] = JsonNode(kind);
+		gameHandler->showRpgLifecycle(kind, finishingBattle->loser, context);
+	}
 
 	finishingBattles.erase(battleID);
 	battleResults.erase(battleID);

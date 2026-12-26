@@ -33,8 +33,9 @@ constexpr int CONTENT_GAP = 16;
 constexpr int BUTTON_GAP = 8;
 }
 
-StoryTellerChoiceWindow::StoryTellerChoiceWindow(const std::string & textValue, PlayerColor player, const std::vector<std::string> & options, QuestionID questionID, bool cancel)
+StoryTellerChoiceWindow::StoryTellerChoiceWindow(const std::string & textValue, PlayerColor player, const std::vector<std::string> & options, QuestionID questionID, bool cancel, std::function<void(int32_t)> callback)
 	: allowCancel(cancel)
+	, onChoose(std::move(callback))
 {
 	OBJECT_CONSTRUCTION;
 	ID = questionID;
@@ -101,7 +102,9 @@ void StoryTellerChoiceWindow::choose(int32_t answer)
 	if(answered)
 		return;
 	answered = true;
-	if(GAME && GAME->interface() && GAME->interface()->cb && ID.getNum() >= 0)
+	if(onChoose)
+		onChoose(answer);
+	else if(GAME && GAME->interface() && GAME->interface()->cb && ID.getNum() >= 0)
 		GAME->interface()->cb->selectionMade(answer, ID);
 	close();
 }

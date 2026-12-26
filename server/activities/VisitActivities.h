@@ -44,6 +44,7 @@ class MapObjectVisitActivity final : public ObjectInteractionActivity, public IR
 	bool started = false;
 
 	void startVisit();
+	void runNativeVisit();
 
 public:
 	static constexpr ActivityType TYPE = ActivityType::MapObjectVisit;

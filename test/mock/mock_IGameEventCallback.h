@@ -58,6 +58,7 @@ public:
 	void disableMapEvent(ObjectInstanceID, const std::string &) override {}
 	void giveExperience(const CGHeroInstance * hero, TExpType val) override;
 	void showBlockingDialog(BlockingDialog * iw) override;
+	void showRpgInteraction(RpgInteractionRequest *, std::function<void(const RpgResolution &)>) override {}
 	void setVisitState(const CGHeroInstance * hero, const JsonNode & state) override { visitState = state; }
 	void showScriptDialog(BlockingDialog * iw) override;
 	void giveResource(PlayerColor player, GameResID which, int val) override;

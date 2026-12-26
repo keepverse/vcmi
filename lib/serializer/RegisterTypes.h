@@ -327,4 +327,7 @@ void registerTypes(Serializer &s)
 	s.template registerType<LobbyNextCampaignScenario>(280);
 	s.template registerType<LobbyReloadMods>(281);
 	s.template registerType<ExpireOwnerTurnBonuses>(282);
+	s.template registerType<RpgInteractionRequest>(283);
+	s.template registerType<RpgInteractionAnswer>(284);
+	s.template registerType<RpgProvisionRequest>(285);
 }

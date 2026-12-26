@@ -12,6 +12,7 @@
 #include "CGTownInstance.h"
 
 #include "TownBuildingInstance.h"
+#include "../StoryTellerRpg.h"
 
 #include "../GameLibrary.h"
 #include "../IGameSettings.h"
@@ -308,6 +309,67 @@ void CGTownInstance::setOwner(IGameEventCallback & gameEvents, const PlayerColor
 }
 
 void CGTownInstance::onHeroVisit(IGameEventCallback & gameEvents, const CGHeroInstance * h) const
+{
+	if(isRpgManaged(cb->getStartInfo()) && cb->getPlayerRelations(getOwner(), h->getOwner()) == PlayerRelations::ENEMIES)
+	{
+		RpgInteractionRequest request;
+		request.player = h->getOwner();
+		request.kind = "town.interaction";
+		request.text = getHoverText(h);
+		request.text.appendRawString("\n\n");
+		request.text.appendTextID("vcmi.rpg.townMenu.prompt");
+		request.defaultEngine = "vcmi";
+		request.defaultAction = "show_options";
+
+		JsonNode context;
+		context["townId"] = JsonNode(id.getNum());
+		context["owner"] = JsonNode(getOwner().getNum());
+		context["player"] = JsonNode(h->getOwner().getNum());
+		context["heroId"] = JsonNode(h->id.getNum());
+		context["heroArmyStacks"] = JsonNode(h->stacksCount());
+		context["guarded"] = JsonNode(armedGarrison() || getVisitingHero() != nullptr);
+		request.contextJson = context.toCompactString();
+
+		RpgInteractionOption alone;
+		alone.id = "go_alone";
+		alone.label = MetaString::createFromTextID("vcmi.rpg.townMenu.goAlone");
+		alone.engine = "rpg-engine";
+		alone.action = "go_alone";
+		RpgInteractionOption lead;
+		lead.id = "lead_army";
+		lead.label = MetaString::createFromTextID("vcmi.rpg.townMenu.leadArmy");
+		lead.engine = "vcmi";
+		lead.action = "lead_army";
+		RpgInteractionOption leave;
+		leave.id = "leave";
+		leave.label = MetaString::createFromTextID("vcmi.rpg.monsterMenu.leave");
+		leave.engine = "vcmi";
+		leave.action = "leave";
+		request.defaultOptions = {alone, lead, leave};
+
+		const ObjectInstanceID townId = id;
+		const ObjectInstanceID heroId = h->id;
+		gameEvents.showRpgInteraction(&request, [this, &gameEvents, townId, heroId](const RpgResolution & resolution)
+		{
+			const auto * town = dynamic_cast<const CGTownInstance *>(cb->getObjInstance(townId));
+			const auto * hero = cb->getHero(heroId);
+			if(!town || !hero)
+				return;
+			if(resolution.action == "go_alone")
+			{
+				// Guest/citizen path belongs to the RPG engine; never capture or start VCMI siege.
+				logGlobal->info("RPG town visit alone at %s (no VCMI siege/capture)", town->getNameTextID());
+				return;
+			}
+			if(resolution.action == "lead_army" || resolution.action == "siege" || resolution.action == "capture" || resolution.action == "interact")
+				town->onHeroVisitNative(gameEvents, hero);
+		});
+		return;
+	}
+	onHeroVisitNative(gameEvents, h);
+}
+
+void CGTownInstance::onHeroVisitNative(IGameEventCallback & gameEvents, const CGHeroInstance * h) const
 {
 	if(cb->getPlayerRelations( getOwner(), h->getOwner() ) == PlayerRelations::ENEMIES)
 	{
