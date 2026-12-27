@@ -76,6 +76,8 @@ public:
 	/// Depth of active gateway resolution callbacks; native startBattle inside a resolved
 	/// interaction is already engine-approved and must not ask the gateway a second time.
 	int rpgResolutionDepth = 0;
+	/// Applied RPG provisioning requestIds per player (fork-owned dedupe for idempotent retries).
+	std::unordered_map<int, std::unordered_set<std::string>> rpgAppliedProvisionRequests;
 
 	//use enums as parameters, because doMove(sth, true, false, true) is not readable
 	enum EGuardLook {CHECK_FOR_GUARDS, IGNORE_GUARDS};

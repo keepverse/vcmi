@@ -301,6 +301,18 @@ bool CGameHandler::applyRpgProvision(const RpgProvisionRequest & pack)
 		return false;
 	}
 	const std::string action = params["action"].String();
+	const bool hasRequestId = !pack.requestId.empty();
+	auto & appliedRequestIds = rpgAppliedProvisionRequests[pack.player.getNum()];
+	if(hasRequestId && appliedRequestIds.count(pack.requestId))
+	{
+		logGlobal->info("Story Teller RPG provision: duplicate requestId %s ignored for %s", pack.requestId, pack.player.toString());
+		return true;
+	}
+	auto markApplied = [&]()
+	{
+		if(hasRequestId)
+			appliedRequestIds.insert(pack.requestId);
+	};
 
 	if(action == "grant_town")
 	{
@@ -330,6 +342,7 @@ bool CGameHandler::applyRpgProvision(const RpgProvisionRequest & pack)
 			changeFogOfWar(town->getSightCenter(), town->getSightRadius(), pack.player, ETileVisibility::REVEALED);
 		}
 		logGlobal->info("Story Teller RPG provision: granted town %d to %s", town->id.getNum(), pack.player.toString());
+		markApplied();
 		return true;
 	}
 
@@ -375,6 +388,8 @@ bool CGameHandler::applyRpgProvision(const RpgProvisionRequest & pack)
 		}
 		if(!granted)
 			complain("RPG provision grant_units: no valid creature/stack could be granted!");
+		if(granted)
+			markApplied();
 		return granted;
 	}
 
@@ -410,11 +425,17 @@ bool CGameHandler::applyRpgProvision(const RpgProvisionRequest & pack)
 		}
 		giveResources(pack.player, resources);
 		logGlobal->info("Story Teller RPG provision: granted resources to %s", pack.player.toString());
+		markApplied();
 		return true;
 	}
 
 	if(action == "spawn_hero")
-		return respawnRpgHero(pack.player, JsonNode(JsonMap{}), params);
+	{
+		const bool ok = respawnRpgHero(pack.player, JsonNode(JsonMap{}), params);
+		if(ok)
+			markApplied();
+		return ok;
+	}
 
 	complain("RPG provision: unsupported action " + action);
 	return false;

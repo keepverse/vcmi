@@ -14,6 +14,7 @@
 #include "GameInstance.h"
 #include "PlayerLocalState.h"
 #include "StoryTellerUi.h"
+#include "../lib/json/JsonNode.h"
 #include "battle/BattleResultWindow.h"
 #include "gui/WindowHandler.h"
 #include "widgets/Buttons.h"
@@ -29,6 +30,7 @@
 #include "../lib/networkPacks/PacksForServer.h"
 #include "../lib/pathfinder/CGPathNode.h"
 
+#include <chrono>
 #include <limits>
 
 namespace
@@ -561,8 +563,20 @@ void StoryTellerCommands::handleRpgCommand(std::istringstream & singleWordBuffer
 				agentLog("rpg provision: no active player interface");
 				return;
 			}
+			std::string requestId;
+			try
+			{
+				JsonNode parsed(json.data(), json.size(), "rpg-provision");
+				if(parsed.isStruct() && parsed["requestId"].isString())
+					requestId = parsed["requestId"].String();
+			}
+			catch(...)
+			{
+			}
+			if(requestId.empty())
+				requestId = "provision-console-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
 			RpgProvisionRequest pack;
-			pack.requestId = "provision-console";
+			pack.requestId = requestId;
 			pack.paramsJson = json;
 			GAME->interface()->cb->sendRpgProvisionRequest(pack);
 			agentLog("rpg provision: requested");
