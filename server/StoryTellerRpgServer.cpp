@@ -101,7 +101,11 @@ void CGameHandler::showRpgLifecycle(const std::string & kind, PlayerColor player
 	RpgInteractionRequest request;
 	request.player = player;
 	request.kind = kind;
-	request.contextJson = context.toCompactString();
+	JsonNode lifecycleContext = context;
+	if(!lifecycleContext.isStruct())
+		lifecycleContext = JsonNode(JsonMap{});
+	lifecycleContext["player"] = JsonNode(player.getNum());
+	request.contextJson = lifecycleContext.toCompactString();
 	request.defaultEngine = "vcmi";
 	// G4/ADR-0004: managed lifecycle never auto end_session; bridge emits hero.defeat
 	// and GM agent/fallback suspend_map decides the outcome via Action Gateway.
