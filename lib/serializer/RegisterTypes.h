@@ -330,4 +330,5 @@ void registerTypes(Serializer &s)
 	s.template registerType<RpgInteractionRequest>(283);
 	s.template registerType<RpgInteractionAnswer>(284);
 	s.template registerType<RpgProvisionRequest>(285);
+	s.template registerType<StoryTellerWorldTileChange>(286);
 }

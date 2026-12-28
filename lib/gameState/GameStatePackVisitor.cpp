@@ -711,6 +711,41 @@ void GameStatePackVisitor::visitSetHeroesInTown(SetHeroesInTown & pack)
 		gs.getMap().hideObject(g);
 }
 
+void GameStatePackVisitor::visitStoryTellerWorldTileChange(StoryTellerWorldTileChange & pack)
+{
+	CMap & map = gs.getMap();
+	bool anyChanged = false;
+	for (const auto & entry : pack.tiles)
+	{
+		if (!map.isInTheMap(entry.pos))
+			continue;
+		TerrainTile & tile = map.getTile(entry.pos);
+		if (entry.setTerrain)
+		{
+			tile.terrainType = entry.terrain;
+			tile.terView = 0;
+			tile.extTileFlags &= 0xFC;
+			anyChanged = true;
+		}
+		if (entry.setRoad)
+		{
+			tile.roadType = entry.road;
+			tile.roadDir = entry.roadDir;
+			tile.extTileFlags &= 0xCF;
+			anyChanged = true;
+		}
+		if (entry.setRiver)
+		{
+			tile.riverType = entry.river;
+			tile.riverDir = entry.riverDir;
+			tile.extTileFlags &= 0xF3;
+			anyChanged = true;
+		}
+	}
+	if (anyChanged)
+		map.calculateGuardingGreaturePositions();
+}
+
 void GameStatePackVisitor::visitHeroRecruited(HeroRecruited & pack)
 {
 	auto h = gs.heroesPool->takeHeroFromPool(pack.hid);

@@ -90,6 +90,80 @@ namespace StoryTellerWorld
 		return isDigits(suffix) ? suffix : std::string();
 	}
 
+	bool terrainIdFromName(const std::string & name, TerrainId & out)
+	{
+		if (name == "dirt") out = TerrainId(ETerrainId::DIRT);
+		else if (name == "sand") out = TerrainId(ETerrainId::SAND);
+		else if (name == "grass") out = TerrainId(ETerrainId::GRASS);
+		else if (name == "snow") out = TerrainId(ETerrainId::SNOW);
+		else if (name == "swamp") out = TerrainId(ETerrainId::SWAMP);
+		else if (name == "rough") out = TerrainId(ETerrainId::ROUGH);
+		else if (name == "subterranean") out = TerrainId(ETerrainId::SUBTERRANEAN);
+		else if (name == "lava") out = TerrainId(ETerrainId::LAVA);
+		else if (name == "water") out = TerrainId(ETerrainId::WATER);
+		else if (name == "rock") out = TerrainId(ETerrainId::ROCK);
+		else return false;
+		return true;
+	}
+
+	const char * terrainName(TerrainId id)
+	{
+		switch (id.getNum())
+		{
+			case ETerrainId::DIRT: return "dirt";
+			case ETerrainId::SAND: return "sand";
+			case ETerrainId::GRASS: return "grass";
+			case ETerrainId::SNOW: return "snow";
+			case ETerrainId::SWAMP: return "swamp";
+			case ETerrainId::ROUGH: return "rough";
+			case ETerrainId::SUBTERRANEAN: return "subterranean";
+			case ETerrainId::LAVA: return "lava";
+			case ETerrainId::WATER: return "water";
+			case ETerrainId::ROCK: return "rock";
+			default: return "unknown";
+		}
+	}
+
+	bool roadIdFromName(const std::string & name, RoadId & out)
+	{
+		if (name == "none") out = RoadId(Road::NO_ROAD);
+		else if (name == "dirt") out = RoadId(Road::DIRT_ROAD);
+		else if (name == "gravel") out = RoadId(Road::GRAVEL_ROAD);
+		else if (name == "cobblestone") out = RoadId(Road::COBBLESTONE_ROAD);
+		else return false;
+		return true;
+	}
+
+	const char * roadName(RoadId id)
+	{
+		if (id == Road::NO_ROAD) return "none";
+		if (id == Road::DIRT_ROAD) return "dirt";
+		if (id == Road::GRAVEL_ROAD) return "gravel";
+		if (id == Road::COBBLESTONE_ROAD) return "cobblestone";
+		return "unknown";
+	}
+
+	bool riverIdFromName(const std::string & name, RiverId & out)
+	{
+		if (name == "none") out = RiverId(River::NO_RIVER);
+		else if (name == "water") out = RiverId(River::WATER_RIVER);
+		else if (name == "ice") out = RiverId(River::ICY_RIVER);
+		else if (name == "mud") out = RiverId(River::MUD_RIVER);
+		else if (name == "lava") out = RiverId(River::LAVA_RIVER);
+		else return false;
+		return true;
+	}
+
+	const char * riverName(RiverId id)
+	{
+		if (id == River::NO_RIVER) return "none";
+		if (id == River::WATER_RIVER) return "water";
+		if (id == River::ICY_RIVER) return "ice";
+		if (id == River::MUD_RIVER) return "mud";
+		if (id == River::LAVA_RIVER) return "lava";
+		return "unknown";
+	}
+
 	bool constantTimeEquals(const std::string & a, const std::string & b)
 	{
 		if (a.size() != b.size())

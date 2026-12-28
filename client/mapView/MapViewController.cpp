@@ -511,6 +511,12 @@ void MapViewController::onObjectInstantRemove(const CGObjectInstance * obj, cons
 	removeObject(obj);
 };
 
+void MapViewController::onTilesChanged(const std::vector<int3> & positions)
+{
+	if (view && context && !positions.empty())
+		view->invalidateTiles(context, positions);
+}
+
 void MapViewController::onBeforeHeroTeleported(const CGHeroInstance * obj, const int3 & from, const int3 & dest)
 {
 	assert(!hasOngoingAnimations());

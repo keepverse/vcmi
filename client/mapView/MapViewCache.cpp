@@ -129,6 +129,37 @@ void MapViewCache::invalidate(const std::shared_ptr<IMapRendererContext> & conte
 	}
 }
 
+void MapViewCache::invalidateTiles(const std::shared_ptr<IMapRendererContext> & context, const std::vector<int3> & positions)
+{
+	if (!context || positions.empty())
+		return;
+	std::set<std::pair<int, int>> dirty;
+	for (const auto & pos : positions)
+	{
+		for (int dx = -1; dx <= 1; ++dx)
+			for (int dy = -1; dy <= 1; ++dy)
+				dirty.emplace(pos.x + dx, pos.y + dy);
+	}
+	for (size_t cacheY = 0; cacheY < terrainChecksum.shape()[1]; ++cacheY)
+	{
+		for (size_t cacheX = 0; cacheX < terrainChecksum.shape()[0]; ++cacheX)
+		{
+			auto & entry = terrainChecksum[cacheX][cacheY];
+			if (dirty.count({entry.tileX, entry.tileY}))
+				entry = TileChecksum{};
+		}
+	}
+	for (const auto & [x, y] : dirty)
+	{
+		const int width = static_cast<int>(terrainChecksum.shape()[0]);
+		const int height = static_cast<int>(terrainChecksum.shape()[1]);
+		int cacheX = ((x % width) + width) % width;
+		int cacheY = ((y % height) + height) % height;
+		if (cacheX >= 0 && cacheY >= 0 && cacheX < static_cast<int>(tilesUpToDate.shape()[0]) && cacheY < static_cast<int>(tilesUpToDate.shape()[1]))
+			tilesUpToDate[cacheX][cacheY] = false;
+	}
+}
+
 /// Terrain animation is unstaggered, so every animated tile goes dirty on the same frame. Drawing
 /// them all at once overruns the frame, so the burst is spread over this many frames.
 static constexpr int animationCatchUpFrames = 4;

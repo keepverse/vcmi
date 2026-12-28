@@ -1496,6 +1496,45 @@ struct DLL_LINKAGE BlockingDialog : public Question
 
 // Story Teller universal gateway request: structured interaction context + default options.
 // The client asks the bridge Engine Gateway and answers with RpgInteractionAnswer.
+struct DLL_LINKAGE StoryTellerWorldTileChangeEntry
+{
+	int3 pos;
+	bool setTerrain = false;
+	TerrainId terrain = TerrainId(ETerrainId::DIRT);
+	bool setRoad = false;
+	RoadId road = RoadId::NO_ROAD;
+	ui8 roadDir = 0;
+	bool setRiver = false;
+	RiverId river = RiverId::NO_RIVER;
+	ui8 riverDir = 0;
+
+	template <typename Handler> void serialize(Handler & h)
+	{
+		h & pos;
+		h & setTerrain;
+		h & terrain;
+		h & setRoad;
+		h & road;
+		h & roadDir;
+		h & setRiver;
+		h & river;
+		h & riverDir;
+	}
+};
+
+/// Story Teller World Runtime L5 typed tile terrain/road/river patch (server -> client).
+struct DLL_LINKAGE StoryTellerWorldTileChange : public CPackForClient
+{
+	std::vector<StoryTellerWorldTileChangeEntry> tiles;
+
+	void visitTyped(ICPackVisitor & visitor) override;
+
+	template <typename Handler> void serialize(Handler & h)
+	{
+		h & tiles;
+	}
+};
+
 struct DLL_LINKAGE RpgInteractionOption
 {
 	std::string id;

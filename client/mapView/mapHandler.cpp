@@ -143,6 +143,12 @@ void CMapHandler::onObjectInstantRemove(const CGObjectInstance * obj, const Play
 		observer->onObjectInstantRemove(obj, initiator);
 }
 
+void CMapHandler::onTilesChanged(const std::vector<int3> & positions)
+{
+	for(auto * observer : observers)
+		observer->onTilesChanged(positions);
+}
+
 void CMapHandler::onAfterHeroTeleported(const CGHeroInstance * obj, const int3 & from, const int3 & dest)
 {
 	assert(obj->pos == dest);

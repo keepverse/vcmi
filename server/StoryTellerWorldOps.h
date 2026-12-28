@@ -58,6 +58,14 @@ private:
 	bool applyGrantUnits(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error);
 	bool validateSetFog(const JsonNode & op, StoryTellerWorldOpError & error);
 	bool applySetFog(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error);
+	bool validateSetTileTerrain(const JsonNode & op, StoryTellerWorldOpError & error);
+	bool applySetTileTerrain(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error);
+	bool validateSetTileRoad(const JsonNode & op, StoryTellerWorldOpError & error);
+	bool applySetTileRoad(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error);
+	bool validateSetTileRiver(const JsonNode & op, StoryTellerWorldOpError & error);
+	bool applySetTileRiver(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error);
+	bool validateSetHeroArmy(const JsonNode & op, StoryTellerWorldOpError & error);
+	bool applySetHeroArmy(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error);
 	bool validateHeroOp(const JsonNode & op, StoryTellerWorldOpError & error);
 	bool applyHeroOp(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error);
 	bool validateArmyField(const JsonNode & army, bool allowEmpty, StoryTellerWorldOpError & error) const;

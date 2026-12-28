@@ -426,6 +426,11 @@ void BlockingDialog::visitTyped(ICPackVisitor & visitor)
 	visitor.visitBlockingDialog(*this);
 }
 
+void StoryTellerWorldTileChange::visitTyped(ICPackVisitor & visitor)
+{
+	visitor.visitStoryTellerWorldTileChange(*this);
+}
+
 void RpgInteractionRequest::visitTyped(ICPackVisitor & visitor)
 {
 	visitor.visitRpgInteractionRequest(*this);

@@ -9,6 +9,8 @@
  */
 #pragma once
 
+#include <vector>
+
 class int3;
 class CGObjectInstance;
 class CGHeroInstance;
@@ -36,6 +38,9 @@ public:
 
 	/// Removes object from map instantly, with no animation
 	virtual void onObjectInstantRemove(const CGObjectInstance * obj, const PlayerColor & initiator) = 0;
+
+	/// Invalidates cached map tiles after a server-authoritative tile change
+	virtual void onTilesChanged(const std::vector<int3> & positions) = 0;
 
 	/// Perform hero movement animation, moving hero across terrain
 	virtual void onHeroMoved(const CGHeroInstance * obj, const int3 & from, const int3 & dest, const EPathfindingLayer & layer) = 0;

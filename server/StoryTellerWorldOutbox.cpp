@@ -269,6 +269,33 @@ void StoryTellerWorldApi::beforeApply(CPackForClient & pack)
 		if (p->player.isValidPlayer())
 			capture.visiblePlayers.push_back(p->player.getNum());
 	}
+	else if (auto * p = dynamic_cast<StoryTellerWorldTileChange *>(&pack))
+	{
+		capture.hasEvent = true;
+		capture.eventType = "tile.changed";
+		capture.payload = StoryTellerWorld::makeObject();
+		JsonNode tiles = StoryTellerWorld::makeArray();
+		for (const auto & entry : p->tiles)
+		{
+			JsonNode tile = positionJson(entry.pos);
+			if (entry.setTerrain)
+				tile["terrain"] = JsonNode(StoryTellerWorld::terrainName(entry.terrain));
+			if (entry.setRoad)
+			{
+				tile["road"] = JsonNode(StoryTellerWorld::roadName(entry.road));
+				tile["roadDir"] = JsonNode(static_cast<int64_t>(entry.roadDir));
+			}
+			if (entry.setRiver)
+			{
+				tile["river"] = JsonNode(StoryTellerWorld::riverName(entry.river));
+				tile["riverDir"] = JsonNode(static_cast<int64_t>(entry.riverDir));
+			}
+			tiles.Vector().push_back(tile);
+		}
+		capture.payload["tiles"] = tiles;
+		capture.visiblePlayers.clear();
+		capture.allVisible = false;
+	}
 	else if (auto * p = dynamic_cast<RpgInteractionRequest *>(&pack))
 	{
 		capture.hasEvent = true;

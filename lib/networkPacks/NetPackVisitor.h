@@ -101,6 +101,7 @@ public:
 	virtual void visitHeroLevelUp(HeroLevelUp & pack) {}
 	virtual void visitCommanderLevelUp(CommanderLevelUp & pack) {}
 	virtual void visitBlockingDialog(BlockingDialog & pack) {}
+	virtual void visitStoryTellerWorldTileChange(StoryTellerWorldTileChange & pack) {}
 	virtual void visitRpgInteractionRequest(RpgInteractionRequest & pack) {}
 	virtual void visitGarrisonDialog(GarrisonDialog & pack) {}
 	virtual void visitExchangeDialog(ExchangeDialog & pack) {}

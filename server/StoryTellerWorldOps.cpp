@@ -17,6 +17,7 @@
 #include "../lib/GameLibrary.h"
 #include "../lib/StartInfo.h"
 #include "../lib/entities/hero/CHeroHandler.h"
+#include "../lib/networkPacks/PacksForClient.h"
 #include "../lib/networkPacks/StackLocation.h"
 #include "../lib/constants/EntityIdentifiers.h"
 #include "../lib/gameState/CGameState.h"
@@ -159,6 +160,75 @@ namespace
 		return tile.isLand() && tile.entrableTerrain() && !tile.blocked();
 	}
 
+	bool validateTileEditTiles(const JsonNode & op, const CGameState & gs, std::vector<int3> & out, StoryTellerWorldOpError & error)
+	{
+		if (!op["tiles"].isVector() || op["tiles"].Vector().empty() || op["tiles"].Vector().size() > StoryTellerWorld::MAX_TILE_EDIT_TILES)
+		{
+			error = {"invalid_field", "tiles must contain between 1 and " + std::to_string(StoryTellerWorld::MAX_TILE_EDIT_TILES) + " coordinates", JsonNode()};
+			return false;
+		}
+		const CMap & map = gs.getMap();
+		out.clear();
+		out.reserve(op["tiles"].Vector().size());
+		for (const JsonNode & cell : op["tiles"].Vector())
+		{
+			int3 pos;
+			if (!readPoint(cell, pos))
+			{
+				error = {"invalid_position", "tile must be integer {x,y,z}", JsonNode()};
+				return false;
+			}
+			if (!map.isInTheMap(pos))
+			{
+				error = {"invalid_position", "tile is outside the map", JsonNode()};
+				return false;
+			}
+			const TerrainTile & tile = map.getTile(pos);
+			if (!tile.visitableObjects.empty() || !tile.blockingObjects.empty())
+			{
+				JsonNode details = StoryTellerWorld::makeObject();
+				details["x"] = JsonNode(pos.x);
+				details["y"] = JsonNode(pos.y);
+				details["z"] = JsonNode(pos.z);
+				error = {"occupied", "tile has objects and cannot be edited", details};
+				return false;
+			}
+			out.push_back(pos);
+		}
+		return true;
+	}
+
+	bool readDirectionField(const JsonNode & op, ui8 & out, StoryTellerWorldOpError & error)
+	{
+		out = 0;
+		if (!hasField(op, "direction"))
+			return true;
+		int64_t direction = 0;
+		if (!isJsonInt(op["direction"], direction) || direction < 0 || direction > 3)
+		{
+			error = {"invalid_field", "direction must be an integer between 0 and 3", JsonNode()};
+			return false;
+		}
+		out = static_cast<ui8>(direction);
+		return true;
+	}
+
+	bool fillTilePositions(JsonNode & details, const std::vector<int3> & positions)
+	{
+		JsonNode changed = StoryTellerWorld::makeArray();
+		for (const int3 & pos : positions)
+		{
+			JsonNode cell = StoryTellerWorld::makeObject();
+			cell["x"] = JsonNode(pos.x);
+			cell["y"] = JsonNode(pos.y);
+			cell["z"] = JsonNode(pos.z);
+			changed.Vector().push_back(cell);
+		}
+		details["changedTiles"] = changed;
+		details["count"] = JsonNode(static_cast<int64_t>(positions.size()));
+		return true;
+	}
+
 	bool resolveContentCreature(const WorldContentEntry & entry, int & creatureId)
 	{
 		if (entry.creatureId >= 0)
@@ -215,6 +285,22 @@ StoryTellerWorldOps::StoryTellerWorldOps(StoryTellerWorldApi & api) : api(api)
 	handlers["set_fog"] = {
 		[this](const JsonNode & op, StoryTellerWorldOpError & error) { return validateSetFog(op, error); },
 		[this](const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error) { return applySetFog(op, details, error); },
+	};
+	handlers["set_hero_army"] = {
+		[this](const JsonNode & op, StoryTellerWorldOpError & error) { return validateSetHeroArmy(op, error); },
+		[this](const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error) { return applySetHeroArmy(op, details, error); },
+	};
+	handlers["set_tile_terrain"] = {
+		[this](const JsonNode & op, StoryTellerWorldOpError & error) { return validateSetTileTerrain(op, error); },
+		[this](const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error) { return applySetTileTerrain(op, details, error); },
+	};
+	handlers["set_tile_road"] = {
+		[this](const JsonNode & op, StoryTellerWorldOpError & error) { return validateSetTileRoad(op, error); },
+		[this](const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error) { return applySetTileRoad(op, details, error); },
+	};
+	handlers["set_tile_river"] = {
+		[this](const JsonNode & op, StoryTellerWorldOpError & error) { return validateSetTileRiver(op, error); },
+		[this](const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error) { return applySetTileRiver(op, details, error); },
 	};
 	handlers["spawn_hero"] = {
 		[this](const JsonNode & op, StoryTellerWorldOpError & error) { return validateHeroOp(op, error); },
@@ -1102,6 +1188,260 @@ bool StoryTellerWorldOps::applySetFog(const JsonNode & op, JsonNode & details, S
 	}
 	details["changed"] = JsonNode(!changedTiles.Vector().empty());
 	details["changedTiles"] = changedTiles;
+	return true;
+}
+
+bool StoryTellerWorldOps::validateSetHeroArmy(const JsonNode & op, StoryTellerWorldOpError & error)
+{
+	if (!checkFields(op, {"op", "objectKey", "army"}, error))
+		return false;
+	if (!op["objectKey"].isString() || op["objectKey"].String().empty())
+	{
+		error = {"invalid_field", "objectKey must be a non-empty string", JsonNode()};
+		return false;
+	}
+	if (isLegacyNumericObjectRef(op["objectKey"].String()))
+	{
+		error = {"legacy_object_ref_unsupported", "Numeric vcmi:object:<id> references are not supported; use objectKey/storyId", JsonNode()};
+		return false;
+	}
+	auto gh = api.serverRef().gh;
+	if (!gh)
+	{
+		error = {"not_ready", "game is not ready", JsonNode()};
+		return false;
+	}
+	auto obj = findObject(*gh->gs, op["objectKey"].String());
+	if (!obj)
+	{
+		error = {"unknown_object", "Object \"" + op["objectKey"].String() + "\" was not found", JsonNode()};
+		return false;
+	}
+	if (obj->ID != Obj::HERO)
+	{
+		error = {"forbidden_object", "set_hero_army requires a hero object", JsonNode()};
+		return false;
+	}
+	const auto * hero = dynamic_cast<const CGHeroInstance *>(obj.get());
+	if (!hero)
+	{
+		error = {"forbidden_object", "set_hero_army requires a hero object", JsonNode()};
+		return false;
+	}
+	if (!hero->getOwner().isValidPlayer())
+	{
+		error = {"forbidden_object", "set_hero_army requires an owned hero", JsonNode()};
+		return false;
+	}
+	if (!hasField(op, "army") || !validateArmyField(op["army"], false, error))
+		return false;
+	return true;
+}
+
+bool StoryTellerWorldOps::validateSetTileTerrain(const JsonNode & op, StoryTellerWorldOpError & error)
+{
+	if (!checkFields(op, {"op", "tiles", "terrain"}, error))
+		return false;
+	if (!op["terrain"].isString())
+	{
+		error = {"invalid_field", "terrain must be a string", JsonNode()};
+		return false;
+	}
+	TerrainId terrain;
+	if (!StoryTellerWorld::terrainIdFromName(op["terrain"].String(), terrain))
+	{
+		error = {"invalid_field", "Unsupported terrain \"" + op["terrain"].String() + "\"", JsonNode()};
+		return false;
+	}
+	auto gh = api.serverRef().gh;
+	if (!gh)
+	{
+		error = {"not_ready", "game is not ready", JsonNode()};
+		return false;
+	}
+	std::vector<int3> positions;
+	return validateTileEditTiles(op, *gh->gs, positions, error);
+}
+
+bool StoryTellerWorldOps::applySetTileTerrain(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error)
+{
+	auto gh = api.serverRef().gh;
+	if (!gh)
+		return false;
+	std::vector<int3> positions;
+	if (!validateTileEditTiles(op, *gh->gs, positions, error))
+		return false;
+	TerrainId terrain;
+	if (!StoryTellerWorld::terrainIdFromName(op["terrain"].String(), terrain))
+		return false;
+	StoryTellerWorldTileChange pack;
+	for (const int3 & pos : positions)
+	{
+		StoryTellerWorldTileChangeEntry entry;
+		entry.pos = pos;
+		entry.setTerrain = true;
+		entry.terrain = terrain;
+		pack.tiles.push_back(entry);
+	}
+	gh->sendAndApply(pack);
+	fillTilePositions(details, positions);
+	details["terrain"] = JsonNode(op["terrain"].String());
+	return true;
+}
+
+bool StoryTellerWorldOps::validateSetTileRoad(const JsonNode & op, StoryTellerWorldOpError & error)
+{
+	if (!checkFields(op, {"op", "tiles", "road", "direction"}, error))
+		return false;
+	if (!op["road"].isString())
+	{
+		error = {"invalid_field", "road must be a string", JsonNode()};
+		return false;
+	}
+	RoadId road;
+	if (!StoryTellerWorld::roadIdFromName(op["road"].String(), road))
+	{
+		error = {"invalid_field", "Unsupported road \"" + op["road"].String() + "\"", JsonNode()};
+		return false;
+	}
+	ui8 direction = 0;
+	if (!readDirectionField(op, direction, error))
+		return false;
+	auto gh = api.serverRef().gh;
+	if (!gh)
+	{
+		error = {"not_ready", "game is not ready", JsonNode()};
+		return false;
+	}
+	std::vector<int3> positions;
+	return validateTileEditTiles(op, *gh->gs, positions, error);
+}
+
+bool StoryTellerWorldOps::applySetTileRoad(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error)
+{
+	auto gh = api.serverRef().gh;
+	if (!gh)
+		return false;
+	std::vector<int3> positions;
+	if (!validateTileEditTiles(op, *gh->gs, positions, error))
+		return false;
+	RoadId road;
+	if (!StoryTellerWorld::roadIdFromName(op["road"].String(), road))
+		return false;
+	ui8 direction = 0;
+	if (!readDirectionField(op, direction, error))
+		return false;
+	StoryTellerWorldTileChange pack;
+	for (const int3 & pos : positions)
+	{
+		StoryTellerWorldTileChangeEntry entry;
+		entry.pos = pos;
+		entry.setRoad = true;
+		entry.road = road;
+		entry.roadDir = direction;
+		pack.tiles.push_back(entry);
+	}
+	gh->sendAndApply(pack);
+	fillTilePositions(details, positions);
+	details["road"] = JsonNode(op["road"].String());
+	details["direction"] = JsonNode(static_cast<int64_t>(direction));
+	return true;
+}
+
+bool StoryTellerWorldOps::validateSetTileRiver(const JsonNode & op, StoryTellerWorldOpError & error)
+{
+	if (!checkFields(op, {"op", "tiles", "river", "direction"}, error))
+		return false;
+	if (!op["river"].isString())
+	{
+		error = {"invalid_field", "river must be a string", JsonNode()};
+		return false;
+	}
+	RiverId river;
+	if (!StoryTellerWorld::riverIdFromName(op["river"].String(), river))
+	{
+		error = {"invalid_field", "Unsupported river \"" + op["river"].String() + "\"", JsonNode()};
+		return false;
+	}
+	ui8 direction = 0;
+	if (!readDirectionField(op, direction, error))
+		return false;
+	auto gh = api.serverRef().gh;
+	if (!gh)
+	{
+		error = {"not_ready", "game is not ready", JsonNode()};
+		return false;
+	}
+	std::vector<int3> positions;
+	return validateTileEditTiles(op, *gh->gs, positions, error);
+}
+
+bool StoryTellerWorldOps::applySetTileRiver(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error)
+{
+	auto gh = api.serverRef().gh;
+	if (!gh)
+		return false;
+	std::vector<int3> positions;
+	if (!validateTileEditTiles(op, *gh->gs, positions, error))
+		return false;
+	RiverId river;
+	if (!StoryTellerWorld::riverIdFromName(op["river"].String(), river))
+		return false;
+	ui8 direction = 0;
+	if (!readDirectionField(op, direction, error))
+		return false;
+	StoryTellerWorldTileChange pack;
+	for (const int3 & pos : positions)
+	{
+		StoryTellerWorldTileChangeEntry entry;
+		entry.pos = pos;
+		entry.setRiver = true;
+		entry.river = river;
+		entry.riverDir = direction;
+		pack.tiles.push_back(entry);
+	}
+	gh->sendAndApply(pack);
+	fillTilePositions(details, positions);
+	details["river"] = JsonNode(op["river"].String());
+	details["direction"] = JsonNode(static_cast<int64_t>(direction));
+	return true;
+}
+
+bool StoryTellerWorldOps::applySetHeroArmy(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error)
+{
+	auto gh = api.serverRef().gh;
+	if (!gh)
+		return false;
+	auto obj = findObject(*gh->gs, op["objectKey"].String());
+	if (!obj)
+		return false;
+	auto * armed = dynamic_cast<CArmedInstance *>(obj.get());
+	if (!armed)
+		return false;
+	std::vector<SlotID> existing;
+	for (const auto & [slot, stack] : armed->Slots())
+		if (stack)
+			existing.push_back(slot);
+	for (const SlotID slot : existing)
+		gh->eraseStack(StackLocation(armed->id, slot), true);
+	int slotIndex = 0;
+	for (const JsonNode & stack : op["army"].Vector())
+	{
+		WorldContentEntry entry;
+		if (!api.contentRegistry().resolve(stack["creatureRef"].String(), entry))
+			return false;
+		int resolvedCreature = -1;
+		if (!resolveContentCreature(entry, resolvedCreature))
+			return false;
+		int64_t count = 0;
+		if (!isJsonInt(stack["count"], count))
+			return false;
+		if (!gh->insertNewStack(StackLocation(armed->id, SlotID(slotIndex)), CreatureID(resolvedCreature).toCreature(), static_cast<TQuantity>(count)))
+			return false;
+		slotIndex++;
+	}
+	details["objectKey"] = JsonNode(op["objectKey"].String());
+	details["armyStacks"] = JsonNode(slotIndex);
 	return true;
 }
 

@@ -11,6 +11,9 @@
 
 #include "../../lib/Point.h"
 #include "../../lib/Rect.h"
+#include "../../lib/int3.h"
+
+#include <vector>
 
 class ObjectInstanceID;
 
@@ -112,6 +115,9 @@ public:
 
 	/// invalidates cache of specified object
 	void invalidate(const std::shared_ptr<IMapRendererContext> & context, const ObjectInstanceID & object);
+
+	/// invalidates cache entries for changed tiles and their immediate neighbors (terrain transitions/roads/rivers)
+	void invalidateTiles(const std::shared_ptr<IMapRendererContext> & context, const std::vector<int3> & positions);
 
 	/// updates internal terrain cache according to provided time delta
 	/// True when update() already ran this frame and the view still shows the same tiles. A scroll

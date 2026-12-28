@@ -47,6 +47,7 @@ public:
 	void onObjectFadeOut(const CGObjectInstance * obj, const PlayerColor & initiator);
 	void onObjectInstantAdd(const CGObjectInstance * obj, const PlayerColor & initiator);
 	void onObjectInstantRemove(const CGObjectInstance * obj, const PlayerColor & initiator);
+	void onTilesChanged(const std::vector<int3> & positions);
 	void onBeforeHeroTeleported(const CGHeroInstance * obj, const int3 & from, const int3 & dest);
 	void onAfterHeroTeleported(const CGHeroInstance * obj, const int3 & from, const int3 & dest);
 	void onBeforeHeroEmbark(const CGHeroInstance * obj, const int3 & from, const int3 & dest);

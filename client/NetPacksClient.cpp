@@ -767,6 +767,16 @@ void ApplyClientNetPackVisitor::visitSetObjectProperty(SetObjectProperty & pack)
 	}
 }
 
+void ApplyClientNetPackVisitor::visitStoryTellerWorldTileChange(StoryTellerWorldTileChange & pack)
+{
+	std::vector<int3> changed;
+	changed.reserve(pack.tiles.size());
+	for (const auto & entry : pack.tiles)
+		changed.push_back(entry.pos);
+	GAME->map().onTilesChanged(changed);
+	logNetwork->info("Story Teller World: applied tile change to %d tiles and invalidated map view cache", static_cast<int>(changed.size()));
+}
+
 void ApplyClientNetPackVisitor::visitHeroLevelUp(HeroLevelUp & pack)
 {
 	const CGHeroInstance * hero = cl.gameInfo().getHero(pack.heroId);
