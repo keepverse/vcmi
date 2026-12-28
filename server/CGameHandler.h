@@ -140,7 +140,7 @@ public:
 	void showBlockingDialog(BlockingDialog *iw) override;
 	void showRpgInteraction(RpgInteractionRequest * request, std::function<void(const RpgResolution &)> callback) override;
 	void showRpgLifecycle(const std::string & kind, PlayerColor player, const JsonNode & context);
-	bool respawnRpgHero(PlayerColor player, const JsonNode & context, const JsonNode & params);
+	bool respawnRpgHero(PlayerColor player, const JsonNode & context, const JsonNode & params, bool reportFailure = true);
 	bool applyRpgProvision(const RpgProvisionRequest & pack);
 	void finalizeRpgSession(PlayerColor player, const std::string & reason);
 	void setVisitState(const CGHeroInstance * hero, const JsonNode & state) override;

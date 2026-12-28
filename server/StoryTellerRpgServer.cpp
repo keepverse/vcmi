@@ -130,7 +130,7 @@ void CGameHandler::showRpgLifecycle(const std::string & kind, PlayerColor player
 	});
 }
 
-bool CGameHandler::respawnRpgHero(PlayerColor player, const JsonNode & context, const JsonNode & params)
+bool CGameHandler::respawnRpgHero(PlayerColor player, const JsonNode & context, const JsonNode & params, bool reportFailure)
 {
 	const PlayerState * playerState = gameInfo().tryGetPlayerState(player);
 	if(!playerState || playerState->status != EPlayerStatus::INGAME)
@@ -183,7 +183,10 @@ bool CGameHandler::respawnRpgHero(PlayerColor player, const JsonNode & context, 
 	}
 	if(!isPassableRpgHeroTile(map, pos))
 	{
-		complain("RPG respawn: no passable hero position available!");
+		if(reportFailure)
+			complain("RPG respawn: no passable hero position available!");
+		else
+			logGlobal->error("Story Teller RPG respawn: no passable hero position available");
 		return false;
 	}
 
@@ -196,7 +199,10 @@ bool CGameHandler::respawnRpgHero(PlayerColor player, const JsonNode & context, 
 		hero = std::dynamic_pointer_cast<CGHeroInstance>(object);
 		if(!hero)
 		{
-			complain("RPG respawn: failed to create hero object!");
+			if(reportFailure)
+				complain("RPG respawn: failed to create hero object!");
+			else
+				logGlobal->error("Story Teller RPG respawn: failed to create hero object");
 			return false;
 		}
 		hero->ID = Obj::HERO;

@@ -996,6 +996,19 @@ bool StoryTellerWorldOps::validateHeroOp(const JsonNode & op, StoryTellerWorldOp
 			error = {"invalid_field", "heroType is not a valid hero type", JsonNode()};
 			return false;
 		}
+		try
+		{
+			if (!LIBRARY->heroh->getById(HeroTypeID(static_cast<int>(heroType))))
+			{
+				error = {"invalid_field", "heroType is not a valid hero type", JsonNode()};
+				return false;
+			}
+		}
+		catch (const std::exception &)
+		{
+			error = {"invalid_field", "heroType is not a valid hero type", JsonNode()};
+			return false;
+		}
 	}
 	if (hasField(op, "position"))
 	{
@@ -1020,6 +1033,13 @@ bool StoryTellerWorldOps::applyHeroOp(const JsonNode & op, JsonNode & details, S
 	PlayerColor color;
 	if (!isJsonInt(op["player"], playerNum) || !validPlayer(*gh->gs, static_cast<int>(playerNum), color))
 		return false;
+	std::set<std::string> existingHeroKeys;
+	if (gh->gs)
+	{
+		for (const auto & obj : gh->gs->getMap().objects)
+			if (obj && obj->ID == Obj::HERO && obj->getOwner().isValidPlayer() && obj->getOwner().getNum() == static_cast<int>(playerNum))
+				existingHeroKeys.insert(StoryTellerWorld::objectKeyFromInstanceName(obj->instanceName));
+	}
 	JsonNode params = StoryTellerWorld::makeObject();
 	if (hasField(op, "heroType"))
 		params["heroType"] = op["heroType"];
@@ -1046,9 +1066,34 @@ bool StoryTellerWorldOps::applyHeroOp(const JsonNode & op, JsonNode & details, S
 		}
 		params["army"] = army;
 	}
-	const bool ok = gh->respawnRpgHero(color, StoryTellerWorld::makeObject(), params);
+	const bool ok = gh->respawnRpgHero(color, StoryTellerWorld::makeObject(), params, false);
 	if (!ok)
 		return false;
 	details["spawned"] = JsonNode(true);
+	if (gh->gs)
+	{
+		for (const auto & obj : gh->gs->getMap().objects)
+		{
+			if (!obj || obj->ID != Obj::HERO || !obj->getOwner().isValidPlayer() || obj->getOwner().getNum() != static_cast<int>(playerNum))
+				continue;
+			const std::string key = StoryTellerWorld::objectKeyFromInstanceName(obj->instanceName);
+			if (existingHeroKeys.count(key))
+				continue;
+			details["heroType"] = JsonNode(obj->subID.getNum());
+			details["objectKey"] = JsonNode(key);
+			const std::string storyId = StoryTellerWorld::storyIdFromInstanceName(obj->instanceName);
+			if (!storyId.empty())
+				details["storyId"] = JsonNode(storyId);
+			details["instanceName"] = JsonNode(obj->instanceName);
+			JsonNode pos = StoryTellerWorld::makeObject();
+			pos["x"] = JsonNode(obj->visitablePos().x);
+			pos["y"] = JsonNode(obj->visitablePos().y);
+			pos["z"] = JsonNode(obj->visitablePos().z);
+			details["position"] = pos;
+			if (const auto * armed = dynamic_cast<const CArmedInstance *>(obj.get()))
+				details["armyStacks"] = JsonNode(static_cast<int64_t>(armed->stacksCount()));
+			break;
+		}
+	}
 	return true;
 }
