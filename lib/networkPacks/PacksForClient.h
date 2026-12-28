@@ -1535,6 +1535,37 @@ struct DLL_LINKAGE StoryTellerWorldTileChange : public CPackForClient
 	}
 };
 
+/// Story Teller World Runtime L5 typed tile appearance (terrain view + extTileFlags) patch.
+struct DLL_LINKAGE StoryTellerWorldTileFlagsChangeEntry
+{
+	int3 pos;
+	bool setTerrainView = false;
+	ui8 terrainView = 0;
+	bool setExtFlags = false;
+	ui8 extTileFlags = 0;
+
+	template <typename Handler> void serialize(Handler & h)
+	{
+		h & pos;
+		h & setTerrainView;
+		h & terrainView;
+		h & setExtFlags;
+		h & extTileFlags;
+	}
+};
+
+struct DLL_LINKAGE StoryTellerWorldTileFlagsChange : public CPackForClient
+{
+	std::vector<StoryTellerWorldTileFlagsChangeEntry> tiles;
+
+	void visitTyped(ICPackVisitor & visitor) override;
+
+	template <typename Handler> void serialize(Handler & h)
+	{
+		h & tiles;
+	}
+};
+
 struct DLL_LINKAGE RpgInteractionOption
 {
 	std::string id;

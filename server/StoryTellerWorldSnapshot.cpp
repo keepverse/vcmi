@@ -189,6 +189,8 @@ JsonNode buildStoryTellerWorldSnapshot(
 				entry["y"] = JsonNode(y);
 				entry["z"] = JsonNode(z);
 				entry["terrain"] = JsonNode(terrainName(tile.getTerrainID()));
+				entry["terrainView"] = JsonNode(static_cast<int64_t>(tile.terView));
+				entry["extTileFlags"] = JsonNode(static_cast<int64_t>(tile.extTileFlags));
 				entry["road"] = JsonNode(tile.hasRoad());
 				entry["river"] = JsonNode(tile.hasRiver());
 				entry["blocked"] = JsonNode(tile.blocked());

@@ -64,6 +64,8 @@ private:
 	bool applySetTileRoad(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error);
 	bool validateSetTileRiver(const JsonNode & op, StoryTellerWorldOpError & error);
 	bool applySetTileRiver(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error);
+	bool validateSetTileFlags(const JsonNode & op, StoryTellerWorldOpError & error);
+	bool applySetTileFlags(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error);
 	bool validateSetHeroArmy(const JsonNode & op, StoryTellerWorldOpError & error);
 	bool applySetHeroArmy(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error);
 	bool validateHeroOp(const JsonNode & op, StoryTellerWorldOpError & error);

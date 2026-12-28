@@ -302,6 +302,10 @@ StoryTellerWorldOps::StoryTellerWorldOps(StoryTellerWorldApi & api) : api(api)
 		[this](const JsonNode & op, StoryTellerWorldOpError & error) { return validateSetTileRiver(op, error); },
 		[this](const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error) { return applySetTileRiver(op, details, error); },
 	};
+	handlers["set_tile_flags"] = {
+		[this](const JsonNode & op, StoryTellerWorldOpError & error) { return validateSetTileFlags(op, error); },
+		[this](const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error) { return applySetTileFlags(op, details, error); },
+	};
 	handlers["spawn_hero"] = {
 		[this](const JsonNode & op, StoryTellerWorldOpError & error) { return validateHeroOp(op, error); },
 		[this](const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error) { return applyHeroOp(op, details, error); },
@@ -1404,6 +1408,125 @@ bool StoryTellerWorldOps::applySetTileRiver(const JsonNode & op, JsonNode & deta
 	fillTilePositions(details, positions);
 	details["river"] = JsonNode(op["river"].String());
 	details["direction"] = JsonNode(static_cast<int64_t>(direction));
+	return true;
+}
+
+bool StoryTellerWorldOps::validateSetTileFlags(const JsonNode & op, StoryTellerWorldOpError & error)
+{
+	if (!checkFields(op, {"op", "tiles", "terrainView", "terrainRotation", "riverRotation", "roadRotation", "coastal", "favorableWinds"}, error))
+		return false;
+	bool anyField = false;
+	if (hasField(op, "terrainView"))
+	{
+		int64_t view = 0;
+		if (!isJsonInt(op["terrainView"], view) || view < 0 || view > 255)
+		{
+			error = {"invalid_field", "terrainView must be an integer between 0 and 255", JsonNode()};
+			return false;
+		}
+		anyField = true;
+	}
+	for (const char * rotationField : {"terrainRotation", "riverRotation", "roadRotation"})
+	{
+		if (!hasField(op, rotationField))
+			continue;
+		int64_t rotation = 0;
+		if (!isJsonInt(op[rotationField], rotation) || rotation < 0 || rotation > 3)
+		{
+			error = {"invalid_field", std::string(rotationField) + " must be an integer between 0 and 3", JsonNode()};
+			return false;
+		}
+		anyField = true;
+	}
+	for (const char * boolField : {"coastal", "favorableWinds"})
+	{
+		if (!hasField(op, boolField))
+			continue;
+		if (!op[boolField].isBool())
+		{
+			error = {"invalid_field", std::string(boolField) + " must be a boolean", JsonNode()};
+			return false;
+		}
+		anyField = true;
+	}
+	if (!anyField)
+	{
+		error = {"invalid_field", "set_tile_flags requires at least one appearance field", JsonNode()};
+		return false;
+	}
+	auto gh = api.serverRef().gh;
+	if (!gh)
+	{
+		error = {"not_ready", "game is not ready", JsonNode()};
+		return false;
+	}
+	std::vector<int3> positions;
+	return validateTileEditTiles(op, *gh->gs, positions, error);
+}
+
+bool StoryTellerWorldOps::applySetTileFlags(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error)
+{
+	auto gh = api.serverRef().gh;
+	if (!gh)
+		return false;
+	if (!validateSetTileFlags(op, error))
+		return false;
+	std::vector<int3> positions;
+	if (!validateTileEditTiles(op, *gh->gs, positions, error))
+		return false;
+	const bool setTerrainView = hasField(op, "terrainView");
+	const bool setTerrainRotation = hasField(op, "terrainRotation");
+	const bool setRiverRotation = hasField(op, "riverRotation");
+	const bool setRoadRotation = hasField(op, "roadRotation");
+	const bool setCoastal = hasField(op, "coastal");
+	const bool setFavorableWinds = hasField(op, "favorableWinds");
+	const ui8 terrainView = setTerrainView ? static_cast<ui8>(op["terrainView"].Integer()) : 0;
+	const ui8 terrainRotation = setTerrainRotation ? static_cast<ui8>(op["terrainRotation"].Integer()) : 0;
+	const ui8 riverRotation = setRiverRotation ? static_cast<ui8>(op["riverRotation"].Integer()) : 0;
+	const ui8 roadRotation = setRoadRotation ? static_cast<ui8>(op["roadRotation"].Integer()) : 0;
+	const bool coastal = setCoastal && op["coastal"].Bool();
+	const bool favorableWinds = setFavorableWinds && op["favorableWinds"].Bool();
+	const bool setExtFlags = setTerrainRotation || setRiverRotation || setRoadRotation || setCoastal || setFavorableWinds;
+	StoryTellerWorldTileFlagsChange pack;
+	const CMap & map = gh->gs->getMap();
+	for (const int3 & pos : positions)
+	{
+		StoryTellerWorldTileFlagsChangeEntry entry;
+		entry.pos = pos;
+		entry.setTerrainView = setTerrainView;
+		entry.terrainView = terrainView;
+		if (setExtFlags)
+		{
+			ui8 flags = map.getTile(pos).extTileFlags;
+			if (setTerrainRotation)
+				flags = static_cast<ui8>((flags & 0xFC) | (terrainRotation & 0x03));
+			if (setRiverRotation)
+				flags = static_cast<ui8>((flags & 0xF3) | ((riverRotation & 0x03) << 2));
+			if (setRoadRotation)
+				flags = static_cast<ui8>((flags & 0xCF) | ((roadRotation & 0x03) << 4));
+			if (setCoastal)
+				flags = coastal ? static_cast<ui8>(flags | 0x40) : static_cast<ui8>(flags & ~0x40);
+			if (setFavorableWinds)
+				flags = favorableWinds ? static_cast<ui8>(flags | 0x80) : static_cast<ui8>(flags & ~0x80);
+			entry.setExtFlags = true;
+			entry.extTileFlags = flags;
+		}
+		pack.tiles.push_back(entry);
+	}
+	gh->sendAndApply(pack);
+	fillTilePositions(details, positions);
+	if (setTerrainView)
+		details["terrainView"] = JsonNode(static_cast<int64_t>(terrainView));
+	if (setTerrainRotation)
+		details["terrainRotation"] = JsonNode(static_cast<int64_t>(terrainRotation));
+	if (setRiverRotation)
+		details["riverRotation"] = JsonNode(static_cast<int64_t>(riverRotation));
+	if (setRoadRotation)
+		details["roadRotation"] = JsonNode(static_cast<int64_t>(roadRotation));
+	if (setCoastal)
+		details["coastal"] = JsonNode(coastal);
+	if (setFavorableWinds)
+		details["favorableWinds"] = JsonNode(favorableWinds);
 	return true;
 }
 

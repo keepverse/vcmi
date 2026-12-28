@@ -746,6 +746,30 @@ void GameStatePackVisitor::visitStoryTellerWorldTileChange(StoryTellerWorldTileC
 		map.calculateGuardingGreaturePositions();
 }
 
+void GameStatePackVisitor::visitStoryTellerWorldTileFlagsChange(StoryTellerWorldTileFlagsChange & pack)
+{
+	CMap & map = gs.getMap();
+	bool anyChanged = false;
+	for (const auto & entry : pack.tiles)
+	{
+		if (!map.isInTheMap(entry.pos))
+			continue;
+		TerrainTile & tile = map.getTile(entry.pos);
+		if (entry.setTerrainView)
+		{
+			tile.terView = entry.terrainView;
+			anyChanged = true;
+		}
+		if (entry.setExtFlags)
+		{
+			tile.extTileFlags = entry.extTileFlags;
+			anyChanged = true;
+		}
+	}
+	if (anyChanged)
+		map.calculateGuardingGreaturePositions();
+}
+
 void GameStatePackVisitor::visitHeroRecruited(HeroRecruited & pack)
 {
 	auto h = gs.heroesPool->takeHeroFromPool(pack.hid);

@@ -78,6 +78,7 @@ public:
 	void visitGiveHero(GiveHero & pack) override;
 	void visitSetObjectProperty(SetObjectProperty & pack) override;
 	void visitStoryTellerWorldTileChange(StoryTellerWorldTileChange & pack) override;
+	void visitStoryTellerWorldTileFlagsChange(StoryTellerWorldTileFlagsChange & pack) override;
 	void visitSetScriptVariable(SetScriptVariable & pack) override;
 	void visitSetQuestHint(SetQuestHint & pack) override;
 	void visitDisableMapEvent(DisableMapEvent & pack) override;
