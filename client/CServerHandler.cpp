@@ -1083,6 +1083,21 @@ void CServerHandler::debugStartTest(std::string filename, bool save, bool rpgMod
 	// Story Teller: a live gateway handshake automatically enables RPG managed mode;
 	// --rpg remains a test/fallback override when no gateway is available.
 	const StoryTellerGatewayHandshake gatewayHandshake = StoryTellerGateway::get().handshake();
+	if(gatewayHandshake.ok)
+	{
+		logGlobal->info("Story Teller gateway handshake: managed=%d rpgMode=%d protocolVersion=%d manifestDigest=%s",
+			gatewayHandshake.managed ? 1 : 0,
+			gatewayHandshake.rpgMode ? 1 : 0,
+			gatewayHandshake.protocolVersion,
+			gatewayHandshake.manifestDigest.c_str());
+	}
+	else
+	{
+		logGlobal->warn("Story Teller gateway handshake refused: reason=%s protocolVersion=%d manifestDigest=%s",
+			gatewayHandshake.reason.c_str(),
+			gatewayHandshake.protocolVersion,
+			gatewayHandshake.manifestDigest.c_str());
+	}
 	pendingRpgMode = (rpgMode || (gatewayHandshake.ok && gatewayHandshake.rpgMode)) && !save;
 	pendingRpgManaged = gatewayHandshake.ok && gatewayHandshake.managed;
 	startScenarioAfterConnection(selection, true);

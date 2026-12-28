@@ -9,6 +9,8 @@
  */
 #pragma once
 
+#include <chrono>
+
 struct DLL_LINKAGE DiscoveredServer
 {
 	std::string address;
@@ -131,6 +133,8 @@ struct DLL_LINKAGE HttpRequest
 	std::string method;
 	std::string path; ///< without query string
 	std::map<std::string, std::string> query;
+	std::map<std::string, std::string> headers; ///< lower-case header name -> value
+	std::string body;
 	std::string clientAddress;
 	std::string userAgent;
 };
@@ -140,6 +144,15 @@ struct DLL_LINKAGE HttpResponse
 	int status = 200;
 	std::string body;
 	std::string contentType = "application/json";
+	std::map<std::string, std::string> headers;
+};
+
+struct DLL_LINKAGE HttpServerOptions
+{
+	size_t maxHeaderBytes = 16 * 1024;
+	size_t maxBodyBytes = 1024 * 1024;
+	std::chrono::milliseconds readTimeout{5000};
+	std::chrono::milliseconds writeTimeout{5000};
 };
 
 /// Interface that must be implemented by user of networking API to handle HTTP requests on network thread
@@ -156,6 +169,12 @@ class DLL_LINKAGE IHttpServer : boost::noncopyable
 public:
 	virtual ~IHttpServer() = default;
 	virtual void start(uint16_t port, bool localhostOnly) = 0;
+	virtual void start(uint16_t port, bool localhostOnly, const HttpServerOptions & options)
+	{
+		(void)options;
+		start(port, localhostOnly);
+	}
+	virtual void stop() = 0;
 };
 
 /// Main class for handling of all network activity

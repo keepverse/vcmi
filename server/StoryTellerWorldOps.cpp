@@ -1,0 +1,1054 @@
+/*
+ * StoryTellerWorldOps.cpp, part of VCMI engine
+ *
+ * Dynamic Story Studio fork: validation and execution of VCMI World Runtime patches.
+ */
+
+#include "StdInc.h"
+#include "StoryTellerWorldOps.h"
+
+#include "CGameHandler.h"
+#include "CVCMIServer.h"
+#include "StoryTellerWorldContent.h"
+#include "StoryTellerWorldServer.h"
+
+#include "../lib/CPlayerState.h"
+#include "../lib/GameConstants.h"
+#include "../lib/GameLibrary.h"
+#include "../lib/StartInfo.h"
+#include "../lib/entities/hero/CHeroHandler.h"
+#include "../lib/networkPacks/StackLocation.h"
+#include "../lib/constants/EntityIdentifiers.h"
+#include "../lib/gameState/CGameState.h"
+#include "../lib/mapping/CMap.h"
+#include "../lib/mapping/TerrainTile.h"
+#include "../lib/mapObjects/CGCreature.h"
+#include "../lib/mapObjects/CGObjectInstance.h"
+#include "../lib/mapObjects/CGHeroInstance.h"
+#include "../lib/mapObjects/CGTownInstance.h"
+#include "../lib/mapObjects/army/CArmedInstance.h"
+#include "../lib/mapObjects/army/CStackInstance.h"
+#include "../lib/mapObjectConstructors/CObjectClassesHandler.h"
+#include "../lib/mapping/CMap.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <set>
+#include <vector>
+
+namespace
+{
+	using StoryTellerWorldOpError = ::StoryTellerWorldOpError;
+
+	bool isJsonInt(const JsonNode & node, int64_t & out)
+	{
+		if (!node.isNumber())
+			return false;
+		const double value = node.Float();
+		if (!std::isfinite(value) || value != std::floor(value))
+			return false;
+		out = node.Integer();
+		return true;
+	}
+
+	bool hasField(const JsonNode & node, const std::string & key)
+	{
+		return node.isStruct() && node.Struct().find(key) != node.Struct().end();
+	}
+
+	bool checkFields(const JsonNode & op, std::initializer_list<const char *> allowed, StoryTellerWorldOpError & error)
+	{
+		if (!op.isStruct())
+		{
+			error.code = "invalid_request";
+			error.message = "operation must be an object";
+			return false;
+		}
+		for (const auto & [key, value] : op.Struct())
+		{
+			bool known = false;
+			for (const char * candidate : allowed)
+				if (key == candidate)
+					known = true;
+			if (!known)
+			{
+				error.code = "invalid_field";
+				error.message = "Unsupported field \"" + key + "\"";
+				JsonNode details = StoryTellerWorld::makeObject();
+				details["field"] = JsonNode(key);
+				error.details = details;
+				return false;
+			}
+		}
+		return true;
+	}
+
+	bool readPoint(const JsonNode & node, int3 & out)
+	{
+		if (!node.isStruct())
+			return false;
+		if (node.Struct().size() != 3 || !hasField(node, "x") || !hasField(node, "y") || !hasField(node, "z"))
+			return false;
+		int64_t x, y, z;
+		if (!isJsonInt(node["x"], x) || !isJsonInt(node["y"], y) || !isJsonInt(node["z"], z))
+			return false;
+		out = int3(static_cast<int>(x), static_cast<int>(y), static_cast<int>(z));
+		return true;
+	}
+
+	bool validPlayer(const CGameState & gs, int player, PlayerColor & out)
+	{
+		if (player < 0)
+			return false;
+		const PlayerColor color(player);
+		if (!color.isValidPlayer() || gs.players.find(color) == gs.players.end())
+			return false;
+		out = color;
+		return true;
+	}
+
+	std::shared_ptr<CGObjectInstance> findObject(CGameState & gs, const std::string & objectKey)
+	{
+		for (const auto & obj : gs.getMap().objects)
+		{
+			if (!obj)
+				continue;
+			if (StoryTellerWorld::objectKeyFromInstanceName(obj->instanceName) == objectKey)
+				return obj;
+		}
+		return nullptr;
+	}
+
+	bool isLegacyNumericObjectRef(const std::string & objectKey)
+	{
+		const std::string prefix = "vcmi:object:";
+		if (objectKey.rfind(prefix, 0) != 0 || objectKey.size() <= prefix.size())
+			return false;
+		for (size_t i = prefix.size(); i < objectKey.size(); ++i)
+			if (objectKey[i] < '0' || objectKey[i] > '9')
+				return false;
+		return true;
+	}
+
+	bool storyIdExists(CGameState & gs, const std::string & storyId)
+	{
+		for (const auto & obj : gs.getMap().objects)
+		{
+			if (!obj)
+				continue;
+			if (StoryTellerWorld::storyIdFromInstanceName(obj->instanceName) == storyId)
+				return true;
+		}
+		return false;
+	}
+
+	bool objectHasKey(const CGameState & gs, const std::string & instanceName)
+	{
+		for (const auto & obj : gs.getMap().objects)
+			if (obj && obj->instanceName == instanceName)
+				return true;
+		return false;
+	}
+
+	bool passableHeroTile(const CMap & map, const int3 & pos)
+	{
+		if (!map.isInTheMap(pos))
+			return false;
+		const TerrainTile & tile = map.getTile(pos);
+		return tile.isLand() && tile.entrableTerrain() && !tile.blocked();
+	}
+
+	bool resolveContentCreature(const WorldContentEntry & entry, int & creatureId)
+	{
+		if (entry.creatureId >= 0)
+		{
+			creatureId = entry.creatureId;
+			return CreatureID(creatureId).toCreature() != nullptr;
+		}
+		if (!entry.creatureIdentifier.empty())
+		{
+			try
+			{
+				const si32 decoded = CreatureID::decode(entry.creatureIdentifier);
+				if (decoded >= 0 && CreatureID(decoded).toCreature() != nullptr)
+				{
+					creatureId = decoded;
+					return true;
+				}
+			}
+			catch (const std::exception &)
+			{
+				return false;
+			}
+		}
+		return false;
+	}
+}
+
+StoryTellerWorldOps::StoryTellerWorldOps(StoryTellerWorldApi & api) : api(api)
+{
+	handlers["spawn_object"] = {
+		[this](const JsonNode & op, StoryTellerWorldOpError & error) { return validateSpawnObject(op, error); },
+		[this](const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error) { return applySpawnObject(op, details, error); },
+	};
+	handlers["remove_object"] = {
+		[this](const JsonNode & op, StoryTellerWorldOpError & error) { return validateRemoveObject(op, error); },
+		[this](const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error) { return applyRemoveObject(op, details, error); },
+	};
+	handlers["move_object"] = {
+		[this](const JsonNode & op, StoryTellerWorldOpError & error) { return validateMoveObject(op, error); },
+		[this](const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error) { return applyMoveObject(op, details, error); },
+	};
+	handlers["update_object"] = {
+		[this](const JsonNode & op, StoryTellerWorldOpError & error) { return validateUpdateObject(op, error); },
+		[this](const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error) { return applyUpdateObject(op, details, error); },
+	};
+	handlers["grant_resources"] = {
+		[this](const JsonNode & op, StoryTellerWorldOpError & error) { return validateGrantResources(op, error); },
+		[this](const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error) { return applyGrantResources(op, details, error); },
+	};
+	handlers["set_fog"] = {
+		[this](const JsonNode & op, StoryTellerWorldOpError & error) { return validateSetFog(op, error); },
+		[this](const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error) { return applySetFog(op, details, error); },
+	};
+	handlers["spawn_hero"] = {
+		[this](const JsonNode & op, StoryTellerWorldOpError & error) { return validateHeroOp(op, error); },
+		[this](const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error) { return applyHeroOp(op, details, error); },
+	};
+	handlers["respawn_hero"] = {
+		[this](const JsonNode & op, StoryTellerWorldOpError & error) { return validateHeroOp(op, error); },
+		[this](const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error) { return applyHeroOp(op, details, error); },
+	};
+}
+
+bool StoryTellerWorldOps::validateBatch(const JsonNode & ops, JsonNode & refusal)
+{
+	plannedStoryIds.clear();
+	auto reject = [&](const StoryTellerWorldOpError & error)
+	{
+		refusal = StoryTellerWorld::makeRefusalResult(
+			error.code.empty() ? "invalid_request" : error.code,
+			error.message.empty() ? "operation validation failed" : error.message,
+			error.details);
+		return false;
+	};
+	if (!ops.isVector() || ops.Vector().empty())
+		return reject({"invalid_request", "ops must be a non-empty array", JsonNode()});
+	if (ops.Vector().size() > StoryTellerWorld::MAX_BATCH_OPS)
+		return reject({"invalid_request", "too many operations in batch", JsonNode()});
+	for (const JsonNode & op : ops.Vector())
+	{
+		if (!op.isStruct() || !op["op"].isString())
+			return reject({"invalid_field", "each operation must be an object with a string \"op\"", JsonNode()});
+		const std::string name = op["op"].String();
+		auto it = handlers.find(name);
+		if (it == handlers.end())
+		{
+			JsonNode details = StoryTellerWorld::makeObject();
+			details["op"] = JsonNode(name);
+			StoryTellerWorldOpError error{"unsupported_operation", "Unsupported operation \"" + name + "\"", details};
+			return reject(error);
+		}
+		StoryTellerWorldOpError error;
+		if (!it->second.validate(op, error))
+			return reject(error);
+	}
+	return true;
+}
+
+bool StoryTellerWorldOps::applyBatch(const JsonNode & ops, JsonNode & results, StoryTellerWorldOpError & error)
+{
+	results = StoryTellerWorld::makeArray();
+	for (const JsonNode & op : ops.Vector())
+	{
+		const std::string name = op["op"].String();
+		auto it = handlers.find(name);
+		if (it == handlers.end())
+		{
+			error = {"apply_failed", "handler disappeared for operation \"" + name + "\"", JsonNode()};
+			return false;
+		}
+		// Test seam for deterministic post-validation apply_failed contract coverage.
+		const char * failStoryId = std::getenv("STORY_TELLER_WORLD_TEST_FAIL_AT_STORY_ID");
+		if (failStoryId && *failStoryId && op["storyId"].isString() && op["storyId"].String() == failStoryId)
+		{
+			error = {"apply_failed", "injected apply failure for operation \"" + name + "\"", JsonNode()};
+			return false;
+		}
+		JsonNode details = StoryTellerWorld::makeObject();
+		StoryTellerWorldOpError opError;
+		bool ok = false;
+		try
+		{
+			ok = it->second.apply(op, details, opError);
+		}
+		catch (const std::exception & e)
+		{
+			error = {"apply_failed", std::string("operation \"") + name + "\" failed: " + e.what(), JsonNode()};
+			return false;
+		}
+		if (!ok)
+		{
+			error = opError.code.empty() ? StoryTellerWorldOpError{"apply_failed", "operation \"" + name + "\" failed", opError.details} : opError;
+			return false;
+		}
+		results.Vector().push_back(details);
+	}
+	return true;
+}
+
+bool StoryTellerWorldOps::validateSpawnObject(const JsonNode & op, StoryTellerWorldOpError & error)
+{
+	if (!checkFields(op, {"op", "contentRef", "position", "owner", "count", "storyId"}, error))
+		return false;
+	if (!op["contentRef"].isString())
+	{
+		error = {"invalid_field", "contentRef must be a string", JsonNode()};
+		return false;
+	}
+	WorldContentEntry entry;
+	if (!api.contentRegistry().resolve(op["contentRef"].String(), entry))
+	{
+		error = {"unknown_content", "Unknown contentRef \"" + op["contentRef"].String() + "\"", JsonNode()};
+		return false;
+	}
+	if (entry.kind != "monster" && entry.kind != "object")
+	{
+		error = {"unknown_content", "contentRef is not spawnable", JsonNode()};
+		return false;
+	}
+	int3 pos;
+	if (!op["position"].isStruct() || !readPoint(op["position"], pos))
+	{
+		error = {"invalid_position", "position must be integer {x,y,z}", JsonNode()};
+		return false;
+	}
+	auto gh = api.serverRef().gh;
+	if (!gh)
+	{
+		error = {"not_ready", "game is not ready", JsonNode()};
+		return false;
+	}
+	CGameState & gs = *gh->gs;
+	const CMap & map = gs.getMap();
+	if (!map.isInTheMap(pos))
+	{
+		error = {"invalid_position", "position is outside the map", JsonNode()};
+		return false;
+	}
+	if (entry.kind == "monster")
+	{
+		int resolvedCreature = -1;
+		if (!resolveContentCreature(entry, resolvedCreature))
+		{
+			error = {"unknown_content", "manifest creature is not loaded in VCMI", JsonNode()};
+			return false;
+		}
+	}
+	else if (entry.kind == "object")
+	{
+		if (entry.mapObjectId < 0)
+		{
+			error = {"unknown_content", "object manifest entry has no mapObjectId", JsonNode()};
+			return false;
+		}
+		try
+		{
+			LIBRARY->objtypeh->getHandlerFor(MapObjectID(entry.mapObjectId), MapObjectSubID(entry.subTypeId));
+		}
+		catch (const std::exception &)
+		{
+			error = {"unknown_content", "manifest object type is not loaded in VCMI", JsonNode()};
+			return false;
+		}
+	}
+	const TerrainTile & tile = map.getTile(pos);
+	if (tile.blocked())
+	{
+		error = {"occupied", "position is blocked", JsonNode()};
+		return false;
+	}
+	if (!tile.entrableTerrain() || tile.isWater())
+	{
+		error = {"invalid_position", "position is not passable land", JsonNode()};
+		return false;
+	}
+	if (hasField(op, "owner"))
+	{
+		int64_t owner;
+		PlayerColor color;
+		if (!isJsonInt(op["owner"], owner) || !validPlayer(gs, static_cast<int>(owner), color))
+		{
+			error = {"invalid_player", "owner is not a valid player in this game", JsonNode()};
+			return false;
+		}
+	}
+	long long count = 1;
+	if (hasField(op, "count"))
+	{
+		if (entry.kind != "monster" || !isJsonInt(op["count"], count) || count < 1 || count > 1000000)
+		{
+			error = {"invalid_amount", "count must be an integer between 1 and 1000000 for monsters", JsonNode()};
+			return false;
+		}
+	}
+	std::string storyId;
+	if (hasField(op, "storyId"))
+	{
+		if (!op["storyId"].isString() || !StoryTellerWorld::isValidStoryId(op["storyId"].String()))
+		{
+			error = {"invalid_field", "storyId must match [A-Za-z0-9-]{1,64}", JsonNode()};
+			return false;
+		}
+		storyId = op["storyId"].String();
+		if (storyIdExists(gs, storyId) || plannedStoryIds.count(storyId))
+		{
+			error = {"invalid_field", "storyId already exists", JsonNode()};
+			return false;
+		}
+		plannedStoryIds.insert(storyId);
+	}
+	return true;
+}
+
+bool StoryTellerWorldOps::applySpawnObject(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error)
+{
+	auto gh = api.serverRef().gh;
+	if (!gh)
+		return false;
+	WorldContentEntry entry;
+	if (!api.contentRegistry().resolve(op["contentRef"].String(), entry))
+		return false;
+	int3 pos;
+	if (!readPoint(op["position"], pos))
+		return false;
+	long long count = 1;
+	if (hasField(op, "count"))
+		isJsonInt(op["count"], count);
+	std::string storyId;
+	if (hasField(op, "storyId"))
+		storyId = op["storyId"].String();
+	if (storyId.empty())
+	{
+		do
+		{
+			storyId = "auto-" + std::to_string(nextAutoStoryId++);
+		} while (storyIdExists(*gh->gs, storyId));
+	}
+	std::shared_ptr<CGObjectInstance> created;
+	if (entry.kind == "monster")
+	{
+		int resolvedCreature = -1;
+		if (!resolveContentCreature(entry, resolvedCreature))
+			return false;
+		created = gh->createNewObject(pos, Obj::MONSTER, MapObjectSubID(resolvedCreature));
+		auto armed = std::dynamic_pointer_cast<CArmedInstance>(created);
+		if (!armed)
+			return false;
+		armed->addToSlot(SlotID(0), std::make_unique<CStackInstance>(&gh->gameInfo(), CreatureID(resolvedCreature), static_cast<TQuantity>(count)));
+	}
+	else if (entry.kind == "object")
+	{
+		created = gh->createNewObject(pos, MapObjectID(entry.mapObjectId), MapObjectSubID(entry.subTypeId));
+	}
+	else
+		return false;
+	if (!created)
+		return false;
+	std::string uid = StoryTellerWorld::uidSuffixFromInstanceName(created->instanceName);
+	if (uid.empty())
+	{
+		do
+		{
+			uid = std::to_string(nextFallbackUid++);
+		} while (objectHasKey(*gh->gs, StoryTellerWorld::makeStoryInstanceName(storyId, uid)));
+	}
+	const std::string instanceName = StoryTellerWorld::makeStoryInstanceName(storyId, uid);
+	if (objectHasKey(*gh->gs, instanceName))
+		return false;
+	created->instanceName = instanceName;
+	PlayerColor ownerColor = PlayerColor::NEUTRAL;
+	bool hasOwner = false;
+	if (hasField(op, "owner"))
+	{
+		int64_t owner = 0;
+		if (isJsonInt(op["owner"], owner) && validPlayer(*gh->gs, static_cast<int>(owner), ownerColor))
+			hasOwner = true;
+	}
+	if (hasOwner)
+		created->setOwner(ownerColor);
+	gh->newObject(created, hasOwner ? ownerColor : PlayerColor::NEUTRAL);
+	if (hasOwner && created->getOwner() != ownerColor)
+		gh->setOwner(created.get(), ownerColor);
+	details["storyId"] = JsonNode(storyId);
+	details["objectKey"] = JsonNode(StoryTellerWorld::objectKeyFromInstanceName(instanceName));
+	details["instanceName"] = JsonNode(instanceName);
+	return true;
+}
+
+bool StoryTellerWorldOps::validateRemoveObject(const JsonNode & op, StoryTellerWorldOpError & error)
+{
+	if (!checkFields(op, {"op", "objectKey"}, error))
+		return false;
+	if (!op["objectKey"].isString() || op["objectKey"].String().empty())
+	{
+		error = {"invalid_field", "objectKey must be a non-empty string", JsonNode()};
+		return false;
+	}
+	auto gh = api.serverRef().gh;
+	if (!gh)
+	{
+		error = {"not_ready", "game is not ready", JsonNode()};
+		return false;
+	}
+	const std::string key = op["objectKey"].String();
+	if (isLegacyNumericObjectRef(key))
+	{
+		error = {"legacy_object_ref_unsupported", "Numeric vcmi:object:<id> references are not supported; use objectKey/storyId", JsonNode()};
+		return false;
+	}
+	if (plannedStoryIds.count(key))
+		return true;
+	auto obj = findObject(*gh->gs, key);
+	if (!obj)
+	{
+		error = {"unknown_object", "Object \"" + key + "\" was not found", JsonNode()};
+		return false;
+	}
+	if (obj->ID == Obj::HERO || obj->ID == Obj::TOWN)
+	{
+		error = {"forbidden_object", "heroes and towns cannot be removed in V1", JsonNode()};
+		return false;
+	}
+	const bool storyObject = !StoryTellerWorld::storyIdFromInstanceName(obj->instanceName).empty();
+	if (!storyObject && obj->ID != Obj::MONSTER && !obj->isRemovable())
+	{
+		error = {"forbidden_object", "Object is not removable in V1", JsonNode()};
+		return false;
+	}
+	return true;
+}
+
+bool StoryTellerWorldOps::applyRemoveObject(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error)
+{
+	auto gh = api.serverRef().gh;
+	if (!gh)
+		return false;
+	auto obj = findObject(*gh->gs, op["objectKey"].String());
+	if (!obj)
+		return false;
+	const PlayerColor initiator = obj->getOwner().isValidPlayer() ? obj->getOwner() : PlayerColor::NEUTRAL;
+	if (!gh->removeObject(obj.get(), initiator))
+		return false;
+	details["removed"] = JsonNode(true);
+	return true;
+}
+
+bool StoryTellerWorldOps::validateMoveObject(const JsonNode & op, StoryTellerWorldOpError & error)
+{
+	if (!checkFields(op, {"op", "objectKey", "position"}, error))
+		return false;
+	if (!op["objectKey"].isString() || op["objectKey"].String().empty())
+	{
+		error = {"invalid_field", "objectKey must be a non-empty string", JsonNode()};
+		return false;
+	}
+	int3 pos;
+	if (!op["position"].isStruct() || !readPoint(op["position"], pos))
+	{
+		error = {"invalid_position", "position must be integer {x,y,z}", JsonNode()};
+		return false;
+	}
+	auto gh = api.serverRef().gh;
+	if (!gh)
+	{
+		error = {"not_ready", "game is not ready", JsonNode()};
+		return false;
+	}
+	if (isLegacyNumericObjectRef(op["objectKey"].String()))
+	{
+		error = {"legacy_object_ref_unsupported", "Numeric vcmi:object:<id> references are not supported; use objectKey/storyId", JsonNode()};
+		return false;
+	}
+	auto obj = findObject(*gh->gs, op["objectKey"].String());
+	if (!obj)
+	{
+		error = {"unknown_object", "Object \"" + op["objectKey"].String() + "\" was not found", JsonNode()};
+		return false;
+	}
+	if (obj->ID == Obj::HERO || obj->ID == Obj::TOWN)
+	{
+		error = {"forbidden_object", "heroes and towns cannot be moved in V1", JsonNode()};
+		return false;
+	}
+	const bool storyObject = !StoryTellerWorld::storyIdFromInstanceName(obj->instanceName).empty();
+	if (!storyObject && obj->ID != Obj::MONSTER)
+	{
+		error = {"forbidden_object", "Object is not movable in V1", JsonNode()};
+		return false;
+	}
+	const CMap & map = gh->gameState().getMap();
+	if (!map.isInTheMap(pos))
+	{
+		error = {"invalid_position", "position is outside the map", JsonNode()};
+		return false;
+	}
+	if (pos != obj->visitablePos())
+	{
+		const TerrainTile & tile = map.getTile(pos);
+		if (tile.blocked())
+		{
+			error = {"occupied", "destination is blocked", JsonNode()};
+			return false;
+		}
+		if (!tile.entrableTerrain())
+		{
+			error = {"invalid_position", "destination is not passable terrain", JsonNode()};
+			return false;
+		}
+	}
+	return true;
+}
+
+bool StoryTellerWorldOps::applyMoveObject(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error)
+{
+	auto gh = api.serverRef().gh;
+	if (!gh)
+		return false;
+	auto obj = findObject(*gh->gs, op["objectKey"].String());
+	if (!obj)
+		return false;
+	int3 pos;
+	if (!readPoint(op["position"], pos))
+		return false;
+	const int3 oldAnchor = obj->anchorPos();
+	const PlayerColor initiator = obj->getOwner().isValidPlayer() ? obj->getOwner() : PlayerColor::NEUTRAL;
+	gh->changeObjPos(obj->id, pos, initiator);
+	CMap & map = gh->gs->getMap();
+	const int3 newAnchor = obj->anchorPos();
+	const int3 dimensions(obj->getWidth(), obj->getHeight(), 1);
+	auto recalc = [&](const int3 & anchor)
+	{
+		map.calculateGuardingGreaturePositions(anchor - dimensions - int3(1, 1, 0), anchor + int3(1, 1, 0));
+	};
+	recalc(oldAnchor);
+	recalc(newAnchor);
+	details["position"] = op["position"];
+	return true;
+}
+
+bool StoryTellerWorldOps::validateArmyField(const JsonNode & army, bool allowEmpty, StoryTellerWorldOpError & error) const
+{
+	if (!army.isVector())
+	{
+		error = {"invalid_field", "army must be an array", JsonNode()};
+		return false;
+	}
+	if (!allowEmpty && army.Vector().empty())
+	{
+		error = {"invalid_field", "army must contain at least one stack", JsonNode()};
+		return false;
+	}
+	if (army.Vector().size() > GameConstants::ARMY_SIZE)
+	{
+		error = {"invalid_field", "army has too many stacks", JsonNode()};
+		return false;
+	}
+	for (const JsonNode & stack : army.Vector())
+	{
+		if (!stack.isStruct() || !hasField(stack, "creatureRef") || !hasField(stack, "count") || !stack["creatureRef"].isString())
+		{
+			error = {"invalid_field", "army entry must be {creatureRef, count}", JsonNode()};
+			return false;
+		}
+		WorldContentEntry entry;
+		int resolvedCreature = -1;
+		if (!api.contentRegistry().resolve(stack["creatureRef"].String(), entry) || (entry.kind != "creature" && entry.kind != "monster"))
+		{
+			error = {"unknown_content", "Unknown creature contentRef \"" + stack["creatureRef"].String() + "\"", JsonNode()};
+			return false;
+		}
+		if (!resolveContentCreature(entry, resolvedCreature))
+		{
+			error = {"unknown_content", "Creature for contentRef \"" + stack["creatureRef"].String() + "\" is not loaded", JsonNode()};
+			return false;
+		}
+		int64_t count = 0;
+		if (!isJsonInt(stack["count"], count) || count < 1 || count > 1000000)
+		{
+			error = {"invalid_amount", "count must be an integer between 1 and 1000000", JsonNode()};
+			return false;
+		}
+		for (const auto & [key, value] : stack.Struct())
+			if (key != "creatureRef" && key != "count")
+			{
+				error = {"invalid_field", "Unsupported army entry field \"" + key + "\"", JsonNode()};
+				return false;
+			}
+	}
+	return true;
+}
+
+bool StoryTellerWorldOps::validateUpdateObject(const JsonNode & op, StoryTellerWorldOpError & error)
+{
+	if (!checkFields(op, {"op", "objectKey", "owner", "army"}, error))
+		return false;
+	if (!op["objectKey"].isString() || op["objectKey"].String().empty())
+	{
+		error = {"invalid_field", "objectKey must be a non-empty string", JsonNode()};
+		return false;
+	}
+	const bool hasOwner = hasField(op, "owner");
+	const bool hasArmy = hasField(op, "army");
+	if (!hasOwner && !hasArmy)
+	{
+		error = {"invalid_field", "update_object requires owner or army", JsonNode()};
+		return false;
+	}
+	auto gh = api.serverRef().gh;
+	if (!gh)
+	{
+		error = {"not_ready", "game is not ready", JsonNode()};
+		return false;
+	}
+	if (isLegacyNumericObjectRef(op["objectKey"].String()))
+	{
+		error = {"legacy_object_ref_unsupported", "Numeric vcmi:object:<id> references are not supported; use objectKey/storyId", JsonNode()};
+		return false;
+	}
+	auto obj = findObject(*gh->gs, op["objectKey"].String());
+	if (!obj)
+	{
+		error = {"unknown_object", "Object \"" + op["objectKey"].String() + "\" was not found", JsonNode()};
+		return false;
+	}
+	if (obj->ID == Obj::HERO || obj->ID == Obj::TOWN)
+	{
+		error = {"forbidden_object", "heroes and towns cannot be updated in V1", JsonNode()};
+		return false;
+	}
+	if (hasOwner)
+	{
+		int64_t owner = 0;
+		PlayerColor color;
+		if (!isJsonInt(op["owner"], owner) || !validPlayer(*gh->gs, static_cast<int>(owner), color))
+		{
+			error = {"invalid_player", "owner is not a valid player in this game", JsonNode()};
+			return false;
+		}
+		if (!obj->asOwnable())
+		{
+			error = {"forbidden_object", "Object is not ownable", JsonNode()};
+			return false;
+		}
+	}
+	if (hasArmy)
+	{
+		if (!dynamic_cast<const CArmedInstance *>(obj.get()))
+		{
+			error = {"forbidden_object", "Object is not an armed instance", JsonNode()};
+			return false;
+		}
+		if (!validateArmyField(op["army"], false, error))
+			return false;
+	}
+	return true;
+}
+
+bool StoryTellerWorldOps::applyUpdateObject(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error)
+{
+	auto gh = api.serverRef().gh;
+	if (!gh)
+		return false;
+	auto obj = findObject(*gh->gs, op["objectKey"].String());
+	if (!obj)
+		return false;
+	if (hasField(op, "owner"))
+	{
+		int64_t owner = 0;
+		PlayerColor color;
+		if (!isJsonInt(op["owner"], owner) || !validPlayer(*gh->gs, static_cast<int>(owner), color))
+			return false;
+		gh->setOwner(obj.get(), color);
+		details["owner"] = JsonNode(static_cast<int>(owner));
+	}
+	if (hasField(op, "army"))
+	{
+		auto * armed = dynamic_cast<CArmedInstance *>(obj.get());
+		if (!armed)
+			return false;
+		std::vector<SlotID> existing;
+		for (const auto & [slot, stack] : armed->Slots())
+			if (stack)
+				existing.push_back(slot);
+		for (const SlotID slot : existing)
+			gh->eraseStack(StackLocation(armed->id, slot), true);
+		int slotIndex = 0;
+		for (const JsonNode & stack : op["army"].Vector())
+		{
+			WorldContentEntry entry;
+			if (!api.contentRegistry().resolve(stack["creatureRef"].String(), entry))
+				return false;
+			int resolvedCreature = -1;
+			if (!resolveContentCreature(entry, resolvedCreature))
+				return false;
+			int64_t count = 0;
+			if (!isJsonInt(stack["count"], count))
+				return false;
+			if (!gh->insertNewStack(StackLocation(armed->id, SlotID(slotIndex)), CreatureID(resolvedCreature).toCreature(), static_cast<TQuantity>(count)))
+				return false;
+			slotIndex++;
+		}
+		details["armyStacks"] = JsonNode(slotIndex);
+	}
+	return true;
+}
+
+bool StoryTellerWorldOps::validateGrantResources(const JsonNode & op, StoryTellerWorldOpError & error)
+{
+	if (!checkFields(op, {"op", "player", "resources"}, error))
+		return false;
+	auto gh = api.serverRef().gh;
+	if (!gh)
+	{
+		error = {"not_ready", "game is not ready", JsonNode()};
+		return false;
+	}
+	int64_t playerNum = 0;
+	PlayerColor color;
+	if (!isJsonInt(op["player"], playerNum) || !validPlayer(*gh->gs, static_cast<int>(playerNum), color))
+	{
+		error = {"invalid_player", "player is not a valid player in this game", JsonNode()};
+		return false;
+	}
+	if (!op["resources"].isStruct() || op["resources"].Struct().empty())
+	{
+		error = {"invalid_field", "resources must be a non-empty object", JsonNode()};
+		return false;
+	}
+	static const std::set<std::string> allowed = {"gold", "wood", "mercury", "ore", "sulfur", "crystal", "gems"};
+	for (const auto & [key, value] : op["resources"].Struct())
+	{
+		if (!allowed.count(key))
+		{
+			error = {"invalid_field", "Unsupported resource \"" + key + "\"", JsonNode()};
+			return false;
+		}
+		int64_t amount = 0;
+		if (!isJsonInt(value, amount) || amount < 1 || amount > 1000000000LL)
+		{
+			error = {"invalid_amount", "Resource amount must be an integer between 1 and 1000000000", JsonNode()};
+			return false;
+		}
+	}
+	return true;
+}
+
+bool StoryTellerWorldOps::applyGrantResources(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error)
+{
+	auto gh = api.serverRef().gh;
+	if (!gh)
+		return false;
+	int64_t playerNum = 0;
+	PlayerColor color;
+	if (!isJsonInt(op["player"], playerNum) || !validPlayer(*gh->gs, static_cast<int>(playerNum), color))
+		return false;
+	auto mapResource = [](const std::string & key) -> EGameResID
+	{
+		if (key == "gold") return EGameResID::GOLD;
+		if (key == "wood") return EGameResID::WOOD;
+		if (key == "mercury") return EGameResID::MERCURY;
+		if (key == "ore") return EGameResID::ORE;
+		if (key == "sulfur") return EGameResID::SULFUR;
+		if (key == "crystal") return EGameResID::CRYSTAL;
+		return EGameResID::GEMS;
+	};
+	TResources resources;
+	for (const auto & [key, value] : op["resources"].Struct())
+	{
+		int64_t amount = 0;
+		if (!isJsonInt(value, amount))
+			return false;
+		resources[GameResID(mapResource(key))] += static_cast<int32_t>(amount);
+	}
+	gh->giveResources(color, resources);
+	details["granted"] = JsonNode(true);
+	return true;
+}
+
+bool StoryTellerWorldOps::validateSetFog(const JsonNode & op, StoryTellerWorldOpError & error)
+{
+	if (!checkFields(op, {"op", "player", "tiles", "visibility"}, error))
+		return false;
+	auto gh = api.serverRef().gh;
+	if (!gh)
+	{
+		error = {"not_ready", "game is not ready", JsonNode()};
+		return false;
+	}
+	int64_t playerNum = 0;
+	PlayerColor color;
+	if (!isJsonInt(op["player"], playerNum) || !validPlayer(*gh->gs, static_cast<int>(playerNum), color))
+	{
+		error = {"invalid_player", "player is not a valid player in this game", JsonNode()};
+		return false;
+	}
+	if (!op["visibility"].isString() || (op["visibility"].String() != "visible" && op["visibility"].String() != "hidden"))
+	{
+		error = {"invalid_field", "visibility must be \"visible\" or \"hidden\"", JsonNode()};
+		return false;
+	}
+	if (!op["tiles"].isVector() || op["tiles"].Vector().empty() || op["tiles"].Vector().size() > 4096)
+	{
+		error = {"invalid_field", "tiles must contain between 1 and 4096 coordinates", JsonNode()};
+		return false;
+	}
+	const CMap & map = gh->gameState().getMap();
+	for (const JsonNode & cell : op["tiles"].Vector())
+	{
+		int3 pos;
+		if (!readPoint(cell, pos))
+		{
+			error = {"invalid_position", "tile must be integer {x,y,z}", JsonNode()};
+			return false;
+		}
+		if (!map.isInTheMap(pos))
+		{
+			error = {"invalid_position", "tile is outside the map", JsonNode()};
+			return false;
+		}
+	}
+	return true;
+}
+
+bool StoryTellerWorldOps::applySetFog(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error)
+{
+	auto gh = api.serverRef().gh;
+	if (!gh)
+		return false;
+	int64_t playerNum = 0;
+	PlayerColor color;
+	if (!isJsonInt(op["player"], playerNum) || !validPlayer(*gh->gs, static_cast<int>(playerNum), color))
+		return false;
+	const bool visible = op["visibility"].String() == "visible";
+	const ETileVisibility mode = visible ? ETileVisibility::REVEALED : ETileVisibility::HIDDEN;
+	std::vector<int3> tiles;
+	FowTilesType tileSet;
+	for (const JsonNode & cell : op["tiles"].Vector())
+	{
+		int3 pos;
+		if (!readPoint(cell, pos))
+			return false;
+		tiles.push_back(pos);
+		tileSet.insert(pos);
+	}
+	std::vector<bool> before;
+	before.reserve(tiles.size());
+	for (const int3 & pos : tiles)
+		before.push_back(gh->gameState().isVisibleFor(pos, color));
+	gh->changeFogOfWar(tileSet, color, mode);
+	JsonNode changedTiles = StoryTellerWorld::makeArray();
+	for (size_t i = 0; i < tiles.size(); ++i)
+	{
+		const bool after = gh->gameState().isVisibleFor(tiles[i], color);
+		if (after != before[i])
+		{
+			JsonNode entry = StoryTellerWorld::makeObject();
+			entry["x"] = JsonNode(tiles[i].x);
+			entry["y"] = JsonNode(tiles[i].y);
+			entry["z"] = JsonNode(tiles[i].z);
+			changedTiles.Vector().push_back(entry);
+		}
+	}
+	details["changed"] = JsonNode(!changedTiles.Vector().empty());
+	details["changedTiles"] = changedTiles;
+	return true;
+}
+
+bool StoryTellerWorldOps::validateHeroOp(const JsonNode & op, StoryTellerWorldOpError & error)
+{
+	if (!checkFields(op, {"op", "player", "heroType", "position", "army"}, error))
+		return false;
+	auto gh = api.serverRef().gh;
+	if (!gh)
+	{
+		error = {"not_ready", "game is not ready", JsonNode()};
+		return false;
+	}
+	int64_t playerNum = 0;
+	PlayerColor color;
+	if (!isJsonInt(op["player"], playerNum) || !validPlayer(*gh->gs, static_cast<int>(playerNum), color))
+	{
+		error = {"invalid_player", "player is not a valid player in this game", JsonNode()};
+		return false;
+	}
+	if (gh->gameState().getPlayerState(color)->status != EPlayerStatus::INGAME)
+	{
+		error = {"invalid_player", "player is not in game", JsonNode()};
+		return false;
+	}
+	if (hasField(op, "heroType"))
+	{
+		int64_t heroType = -1;
+		if (!isJsonInt(op["heroType"], heroType) || heroType < 0 || heroType >= LIBRARY->heroh->size())
+		{
+			error = {"invalid_field", "heroType is not a valid hero type", JsonNode()};
+			return false;
+		}
+	}
+	if (hasField(op, "position"))
+	{
+		int3 pos;
+		if (!readPoint(op["position"], pos) || !passableHeroTile(gh->gameState().getMap(), pos))
+		{
+			error = {"invalid_position", "position is not a passable hero tile", JsonNode()};
+			return false;
+		}
+	}
+	if (hasField(op, "army") && !validateArmyField(op["army"], true, error))
+		return false;
+	return true;
+}
+
+bool StoryTellerWorldOps::applyHeroOp(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error)
+{
+	auto gh = api.serverRef().gh;
+	if (!gh)
+		return false;
+	int64_t playerNum = 0;
+	PlayerColor color;
+	if (!isJsonInt(op["player"], playerNum) || !validPlayer(*gh->gs, static_cast<int>(playerNum), color))
+		return false;
+	JsonNode params = StoryTellerWorld::makeObject();
+	if (hasField(op, "heroType"))
+		params["heroType"] = op["heroType"];
+	if (hasField(op, "position"))
+		params["position"] = op["position"];
+	if (hasField(op, "army"))
+	{
+		JsonNode army = StoryTellerWorld::makeArray();
+		for (const JsonNode & stack : op["army"].Vector())
+		{
+			WorldContentEntry entry;
+			if (!api.contentRegistry().resolve(stack["creatureRef"].String(), entry))
+				return false;
+			int resolvedCreature = -1;
+			if (!resolveContentCreature(entry, resolvedCreature))
+				return false;
+			int64_t count = 0;
+			if (!isJsonInt(stack["count"], count))
+				return false;
+			JsonNode converted = StoryTellerWorld::makeObject();
+			converted["creature"] = JsonNode(resolvedCreature);
+			converted["count"] = JsonNode(static_cast<int64_t>(count));
+			army.Vector().push_back(converted);
+		}
+		params["army"] = army;
+	}
+	const bool ok = gh->respawnRpgHero(color, StoryTellerWorld::makeObject(), params);
+	if (!ok)
+		return false;
+	details["spawned"] = JsonNode(true);
+	return true;
+}

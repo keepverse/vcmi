@@ -22,6 +22,7 @@
 #include "../callback/IGameRandomizer.h"
 #include "../gameState/CGameState.h"
 #include "../StoryTellerRpg.h"
+#include "../StoryTellerWorldContract.h"
 #include "../mapObjectConstructors/CObjectClassesHandler.h"
 #include "../networkPacks/PacksForClient.h"
 #include "../networkPacks/PacksForClientBattle.h"
@@ -188,6 +189,10 @@ void CGCreature::onHeroVisit(IGameEventCallback & gameEvents, const CGHeroInstan
 			context["objectId"] = JsonNode(id.getNum());
 			context["player"] = JsonNode(h->tempOwner.getNum());
 			context["monsterId"] = JsonNode(getCreatureID().getNum());
+			context["objectKey"] = JsonNode(StoryTellerWorld::objectKeyFromInstanceName(instanceName));
+			const std::string storyId = StoryTellerWorld::storyIdFromInstanceName(instanceName);
+			if(!storyId.empty())
+				context["storyId"] = JsonNode(storyId);
 			request.contextJson = context.toCompactString();
 
 			RpgInteractionOption attack;

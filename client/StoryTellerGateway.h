@@ -36,6 +36,9 @@ struct StoryTellerGatewayHandshake
 	bool ok = false;
 	bool managed = false;
 	bool rpgMode = false;
+	bool contentMismatch = false;
+	int protocolVersion = 0;
+	std::string manifestDigest;
 	std::string sessionId;
 	std::string reason;
 };

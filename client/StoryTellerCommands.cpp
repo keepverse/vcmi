@@ -546,21 +546,22 @@ void StoryTellerCommands::handleRpgCommand(std::istringstream & singleWordBuffer
 	for(char & c : subcommand)
 		c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 
-	if(subcommand == "provision")
+	if(subcommand == "provision" || subcommand == "mapoutcome")
 	{
 		std::string json;
 		std::getline(singleWordBuffer, json);
 		const size_t first = json.find_first_not_of(" \t\r\n");
 		if(first == std::string::npos)
 		{
-			std::cout << "rpg: provision json required\n";
+			std::cout << "rpg: " << subcommand << " json required\n";
 			return;
 		}
 		json.erase(0, first);
-		ENGINE->dispatchMainThread([json]() {
+		const std::string logPrefix = subcommand == "mapoutcome" ? "rpg mapoutcome" : "rpg provision";
+		ENGINE->dispatchMainThread([json, logPrefix]() {
 			if(!GAME || !GAME->interface() || !GAME->interface()->cb)
 			{
-				agentLog("rpg provision: no active player interface");
+				agentLog(logPrefix + ": no active player interface");
 				return;
 			}
 			std::string requestId;
@@ -574,16 +575,16 @@ void StoryTellerCommands::handleRpgCommand(std::istringstream & singleWordBuffer
 			{
 			}
 			if(requestId.empty())
-				requestId = "provision-console-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+				requestId = (logPrefix == "rpg mapoutcome" ? "mapoutcome-console-" : "provision-console-") + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
 			RpgProvisionRequest pack;
 			pack.requestId = requestId;
 			pack.paramsJson = json;
 			GAME->interface()->cb->sendRpgProvisionRequest(pack);
-			agentLog("rpg provision: requested");
+			agentLog(logPrefix + ": requested");
 		});
 		return;
 	}
-	std::cout << "rpg: unknown subcommand (provision)\n";
+	std::cout << "rpg: unknown subcommand (provision|mapoutcome)\n";
 }
 
 void StoryTellerCommands::handleUiCommand(std::istringstream & singleWordBuffer)

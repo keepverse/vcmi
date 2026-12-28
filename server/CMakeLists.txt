@@ -26,6 +26,11 @@ set(vcmiservercommon_SRCS
 
 		CGameHandler.cpp
 		StoryTellerRpgServer.cpp
+		StoryTellerWorldContent.cpp
+		StoryTellerWorldOps.cpp
+		StoryTellerWorldOutbox.cpp
+		StoryTellerWorldServer.cpp
+		StoryTellerWorldSnapshot.cpp
 		CreatureValueEstimator.cpp
 		GlobalLobbyProcessor.cpp
 		ServerLibraryReloader.cpp
@@ -63,6 +68,10 @@ set(vcmiservercommon_HEADERS
 		lobby/ScenarioListBuilder.h
 
 		CGameHandler.h
+		StoryTellerWorldContent.h
+		StoryTellerWorldOps.h
+		StoryTellerWorldServer.h
+		StoryTellerWorldSnapshot.h
 		CreatureValueEstimator.h
 		GlobalLobbyProcessor.h
 		IGameServer.h

@@ -31,6 +31,7 @@ class CBaseForServerApply;
 class CBaseForGHApply;
 class GlobalLobbyProcessor;
 class IServerLibraryReloader;
+class StoryTellerWorldApi;
 
 class CVCMIServer : public LobbyInfo, public INetworkServerListener, public INetworkTimerListener, public IServerDiscoveryAnnouncer, public IGameServer
 {
@@ -38,6 +39,8 @@ class CVCMIServer : public LobbyInfo, public INetworkServerListener, public INet
 	std::chrono::steady_clock::time_point lastTimerUpdateTime;
 
 	std::unique_ptr<INetworkHandler> networkHandler;
+	/// Story Teller World Runtime API listener/tap (optional, env-configured)
+	std::unique_ptr<StoryTellerWorldApi> worldApi;
 	/// Network server instance that receives and processes incoming connections on active socket
 	std::unique_ptr<INetworkServer> networkServer;
 
@@ -140,6 +143,7 @@ public:
 
 	INetworkHandler & getNetworkHandler();
 	INetworkServer & getNetworkServer();
+	StoryTellerWorldApi * worldRuntime() const;
 
 	// Work with LobbyInfo
 	void setPlayer(PlayerColor clickedColor);

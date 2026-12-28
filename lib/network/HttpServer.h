@@ -13,22 +13,29 @@
 
 #include <boost/beast.hpp>
 
-/// HTTP server built on Boost.Beast. Answers one request per connection
+#include <memory>
+
+/// HTTP server built on Boost.Beast. Answers one request per connection.
+/// Request headers/body are bounded by HttpServerOptions; stop() closes the acceptor
+/// on the network thread and cancels further listener dispatch.
 class HttpServer final : public IHttpServer
 {
 	using Request = boost::beast::http::request<boost::beast::http::string_body>;
 	using Response = boost::beast::http::response<boost::beast::http::string_body>;
 
-	IHttpRequestListener & listener;
-	NetworkContext & context;
-	std::unique_ptr<NetworkAcceptor> acceptor;
+public:
+	struct State;
 
-	void doAccept();
-	Response handleRequest(const Request & req, boost::beast::tcp_stream & stream);
+private:
+	std::shared_ptr<State> state;
+
+	static void acceptNext(const std::shared_ptr<State> & state);
 
 public:
 	HttpServer(IHttpRequestListener & listener, NetworkContext & context);
-	~HttpServer();
+	~HttpServer() override;
 
 	void start(uint16_t port, bool localhostOnly) override;
+	void start(uint16_t port, bool localhostOnly, const HttpServerOptions & options) override;
+	void stop() override;
 };

@@ -8,6 +8,8 @@
 #include "StdInc.h"
 #include "CGameHandler.h"
 
+#include "CVCMIServer.h"
+#include "StoryTellerWorldServer.h"
 #include "IGameServer.h"
 #include "activities/StoryTellerActivities.h"
 #include "activities/ActivityProcessor.h"
@@ -101,7 +103,9 @@ void CGameHandler::showRpgLifecycle(const std::string & kind, PlayerColor player
 	request.kind = kind;
 	request.contextJson = context.toCompactString();
 	request.defaultEngine = "vcmi";
-	request.defaultAction = "end_session";
+	// G4/ADR-0004: managed lifecycle never auto end_session; bridge emits hero.defeat
+	// and GM agent/fallback suspend_map decides the outcome via Action Gateway.
+	request.defaultAction = "continue";
 
 	logGlobal->info("Story Teller RPG lifecycle event: kind=%s player=%s", kind, player.toString());
 	showRpgInteraction(&request, [this, player, context](const RpgResolution & resolution)
@@ -283,6 +287,14 @@ bool CGameHandler::respawnRpgHero(PlayerColor player, const JsonNode & context, 
 
 bool CGameHandler::applyRpgProvision(const RpgProvisionRequest & pack)
 {
+	if (auto * serverObject = dynamic_cast<CVCMIServer *>(&server))
+	{
+		if (serverObject->worldRuntime() && serverObject->worldRuntime()->isEnabled())
+		{
+			complain("Legacy RPG provision/mapoutcome console is disabled while the VCMI World API is active");
+			return false;
+		}
+	}
 	if(!isRpgManaged(gameState().getStartInfo()))
 	{
 		complain("RPG provision is only allowed in gateway-managed RPG mode!");
@@ -437,6 +449,42 @@ bool CGameHandler::applyRpgProvision(const RpgProvisionRequest & pack)
 		return ok;
 	}
 
+	if(action == "remove_object")
+	{
+		if(!params["objectId"].isNumber())
+		{
+			complain("RPG provision remove_object: objectId is required!");
+			return false;
+		}
+		const int idNum = static_cast<int>(params["objectId"].Integer());
+		if(idNum < 0)
+		{
+			complain("RPG provision remove_object: invalid objectId!");
+			return false;
+		}
+		const ObjectInstanceID objectId(idNum);
+		const CGObjectInstance * object = gameInfo().tryGetObj(objectId);
+		if(!object)
+		{
+			// Already removed: replay is idempotent.
+			logGlobal->info("Story Teller RPG provision: object %d already removed for %s", idNum, pack.player.toString());
+			markApplied();
+			return true;
+		}
+		if(object->ID == Obj::HERO || object->ID == Obj::TOWN)
+		{
+			complain("RPG provision remove_object: hero/town objects are not valid map-outcome targets!");
+			return false;
+		}
+		const bool removed = removeObject(object, pack.player);
+		if(removed)
+		{
+			logGlobal->info("Story Teller RPG provision: removed map object %d for %s", idNum, pack.player.toString());
+			markApplied();
+		}
+		return removed;
+	}
+
 	complain("RPG provision: unsupported action " + action);
 	return false;
 }
@@ -489,6 +537,11 @@ bool CGameHandler::answerRpgInteraction(const RpgInteractionAnswer & pack)
 	switch(activities->submitRpgReply(pack.questionID, pack.player, resolution))
 	{
 		case ReplyOutcome::Accepted:
+			if (auto * serverObject = dynamic_cast<CVCMIServer *>(&server))
+			{
+				if (serverObject->worldRuntime() && serverObject->worldRuntime()->isEnabled())
+					serverObject->worldRuntime()->noteInteractionAnswered(pack.player.getNum(), resolution.engine, resolution.action);
+			}
 			return true;
 
 		case ReplyOutcome::IgnoredAlreadyCompleted:

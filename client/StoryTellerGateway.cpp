@@ -7,12 +7,18 @@
 #include "StdInc.h"
 #include "StoryTellerGateway.h"
 
+#include "../lib/GameLibrary.h"
+#include "../lib/StoryTellerWorldContract.h"
+#include "../lib/VCMIDirs.h"
 #include "../lib/json/JsonNode.h"
+#include "../lib/modding/CModHandler.h"
 
 #include <algorithm>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <sstream>
 #include <vector>
 
 #ifdef _WIN32
@@ -113,8 +119,61 @@ ParsedUrl parseBridgeUrl(const std::string & url)
 struct HttpResult
 {
 	bool ok = false;
+	int status = 0;
 	std::string body;
 };
+
+struct ManifestHandshakeInfo
+{
+	bool loaded = false;
+	std::string digest;
+};
+
+bool readFileText(const boost::filesystem::path & path, std::string & out)
+{
+	std::ifstream in(path.string(), std::ios::binary);
+	if(!in)
+		return false;
+	std::ostringstream buffer;
+	buffer << in.rdbuf();
+	out = buffer.str();
+	return true;
+}
+
+ManifestHandshakeInfo readActiveCompanionManifest()
+{
+	ManifestHandshakeInfo info;
+	const std::string modId = envString("STORY_TELLER_WORLD_MOD_ID").empty()
+		? std::string("dss-world")
+		: envString("STORY_TELLER_WORLD_MOD_ID");
+	if(!LIBRARY || !LIBRARY->modh.get())
+		return info;
+	bool active = false;
+	for(const auto & activeMod : LIBRARY->modh->getActiveMods())
+	{
+		if(activeMod == modId)
+		{
+			active = true;
+			break;
+		}
+	}
+	if(!active)
+		return info;
+	std::vector<boost::filesystem::path> dirs;
+	for(const auto & dataPath : VCMIDirs::get().dataPaths())
+		dirs.push_back(dataPath / "Mods" / modId);
+	dirs.push_back(VCMIDirs::get().userDataPath() / "Mods" / modId);
+	for(const auto & dir : dirs)
+	{
+		std::string text;
+		if(!readFileText(dir / "storyteller-manifest.json", text))
+			continue;
+		info.loaded = true;
+		info.digest = "fnv1a64:" + StoryTellerWorld::fnv1a64Hex(text);
+		return info;
+	}
+	return info;
+}
 
 #ifdef _WIN32
 HttpResult postJson(const ParsedUrl & url, const std::wstring & path, const std::string & token, const std::string & body, int timeoutMs)
@@ -151,7 +210,10 @@ HttpResult postJson(const ParsedUrl & url, const std::wstring & path, const std:
 		DWORD status = 0;
 		DWORD statusSize = sizeof(status);
 		if(WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSize, WINHTTP_NO_HEADER_INDEX))
+		{
+			result.status = static_cast<int>(status);
 			result.ok = status >= 200 && status < 300;
+		}
 		DWORD available = 0;
 		std::string responseBody;
 		while(WinHttpQueryDataAvailable(request, &available) && available > 0)
@@ -164,8 +226,7 @@ HttpResult postJson(const ParsedUrl & url, const std::wstring & path, const std:
 			if(responseBody.size() > 256 * 1024)
 				break;
 		}
-		if(result.ok)
-			result.body = std::move(responseBody);
+		result.body = std::move(responseBody);
 	}
 	else
 	{
@@ -269,16 +330,41 @@ StoryTellerGatewayHandshake StoryTellerGateway::handshake(int timeoutMs)
 		result.reason = "gateway-unavailable";
 		return result;
 	}
-	const std::string body = "{\"sessionId\":\"" + jsonEscape(impl->sessionId) + "\",\"client\":\"vcmi\"}";
+	const ManifestHandshakeInfo manifest = readActiveCompanionManifest();
+	result.protocolVersion = StoryTellerWorld::PROTOCOL_VERSION;
+	result.manifestDigest = manifest.digest;
+	const std::string body = "{\"sessionId\":\"" + jsonEscape(impl->sessionId)
+		+ "\",\"client\":\"vcmi\",\"protocolVersion\":" + std::to_string(StoryTellerWorld::PROTOCOL_VERSION)
+		+ ",\"manifestLoaded\":" + (manifest.loaded ? "true" : "false")
+		+ ",\"manifestDigest\":\"" + jsonEscape(manifest.digest) + "\"}";
 #ifdef _WIN32
 	HttpResult http = postJson(impl->url, L"/rpg/handshake", impl->token, body, timeoutMs);
+	JsonNode root;
+	const bool parsed = parseJsonObject(http.body, root);
 	if(!http.ok)
 	{
-		result.reason = "handshake-http-failed";
+		if(parsed)
+		{
+			const std::string code = jsonFieldString(root, "code");
+			const std::string reason = jsonFieldString(root, "reason");
+			if(code == "content_mismatch" || reason == "content_mismatch")
+			{
+				result.contentMismatch = true;
+				result.reason = "content_mismatch";
+			}
+			else
+			{
+				result.reason = !reason.empty() ? reason : (!code.empty() ? code : "handshake-http-failed");
+			}
+			result.sessionId = jsonFieldString(root, "sessionId", result.sessionId);
+		}
+		else
+		{
+			result.reason = "handshake-http-failed";
+		}
 		return result;
 	}
-	JsonNode root;
-	if(!parseJsonObject(http.body, root))
+	if(!parsed)
 	{
 		result.reason = "handshake-invalid-json";
 		return result;
@@ -287,8 +373,14 @@ StoryTellerGatewayHandshake StoryTellerGateway::handshake(int timeoutMs)
 	result.rpgMode = jsonFieldBool(root, "rpgMode", false);
 	result.ok = jsonFieldBool(root, "ok", false) && result.managed;
 	result.sessionId = jsonFieldString(root, "sessionId", result.sessionId);
+	result.manifestDigest = jsonFieldString(root, "manifestDigest", result.manifestDigest);
 	if(!result.ok)
-		result.reason = jsonFieldString(root, "reason", "handshake-rejected");
+	{
+		const std::string code = jsonFieldString(root, "code");
+		const std::string reason = jsonFieldString(root, "reason", "handshake-rejected");
+		result.contentMismatch = code == "content_mismatch" || reason == "content_mismatch";
+		result.reason = code == "content_mismatch" ? "content_mismatch" : reason;
+	}
 #else
 	result.reason = "unsupported-platform";
 #endif

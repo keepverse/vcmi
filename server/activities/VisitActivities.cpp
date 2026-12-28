@@ -12,6 +12,7 @@
 
 #include "../../lib/CPlayerState.h"
 #include "../../lib/StoryTellerRpg.h"
+#include "../../lib/StoryTellerWorldContract.h"
 #include "../../lib/gameState/CGameState.h"
 #include "../../lib/mapObjects/CGHeroInstance.h"
 #include "../../lib/mapObjects/CGPandoraBox.h"
@@ -97,6 +98,10 @@ void MapObjectVisitActivity::startVisit()
 		context["objectId"] = JsonNode(visitedObject.getNum());
 		context["objectType"] = JsonNode(object->ID.getNum());
 		context["player"] = JsonNode(hero->getOwner().getNum());
+		context["objectKey"] = JsonNode(StoryTellerWorld::objectKeyFromInstanceName(object->instanceName));
+		const std::string storyId = StoryTellerWorld::storyIdFromInstanceName(object->instanceName);
+		if(!storyId.empty())
+			context["storyId"] = JsonNode(storyId);
 		request.contextJson = context.toCompactString();
 
 		RpgInteractionOption interact;

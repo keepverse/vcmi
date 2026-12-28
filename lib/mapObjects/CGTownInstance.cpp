@@ -13,6 +13,7 @@
 
 #include "TownBuildingInstance.h"
 #include "../StoryTellerRpg.h"
+#include "../StoryTellerWorldContract.h"
 
 #include "../GameLibrary.h"
 #include "../IGameSettings.h"
@@ -328,6 +329,10 @@ void CGTownInstance::onHeroVisit(IGameEventCallback & gameEvents, const CGHeroIn
 		context["heroId"] = JsonNode(h->id.getNum());
 		context["heroArmyStacks"] = JsonNode(h->stacksCount());
 		context["guarded"] = JsonNode(armedGarrison() || getVisitingHero() != nullptr);
+		context["objectKey"] = JsonNode(StoryTellerWorld::objectKeyFromInstanceName(instanceName));
+		const std::string storyId = StoryTellerWorld::storyIdFromInstanceName(instanceName);
+		if(!storyId.empty())
+			context["storyId"] = JsonNode(storyId);
 		request.contextJson = context.toCompactString();
 
 		RpgInteractionOption alone;

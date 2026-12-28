@@ -223,6 +223,13 @@ std::string packPayloadJson(const CPackForServer & pack)
 		return base + ",\"heroId\":" + num(p->hid.getNum()) + "}";
 	if(auto * p = dynamic_cast<const QuestionAnswer *>(&pack))
 		return base + ",\"questionID\":" + num(p->questionID.getNum()) + ",\"reply\":" + (p->reply.has_value() ? num(*p->reply) : "null") + "}";
+	if(auto * p = dynamic_cast<const RpgInteractionAnswer *>(&pack))
+		return base + ",\"questionID\":" + num(p->questionID.getNum()) +
+			",\"rpgRequestId\":\"" + jsonEscape(p->requestId) +
+			"\",\"engine\":\"" + jsonEscape(p->engine) +
+			"\",\"action\":\"" + jsonEscape(p->action) +
+			"\",\"optionId\":\"" + jsonEscape(p->optionId) +
+			"\",\"fallback\":" + boolJson(p->fallback) + "}";
 	return base + "}";
 }
 

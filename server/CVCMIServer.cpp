@@ -14,6 +14,7 @@
 #include "GlobalLobbyProcessor.h"
 #include "IServerLibraryReloader.h"
 #include "LobbyNetPackVisitors.h"
+#include "StoryTellerWorldServer.h"
 #include "lobby/LastScenarios.h"
 #include "processors/PlayerMessageProcessor.h"
 
@@ -94,11 +95,18 @@ CVCMIServer::CVCMIServer(uint16_t port, bool runByClient, std::unique_ptr<IServe
 	logNetwork->trace("CVCMIServer created! UUID: %s", uuid);
 
 	networkHandler = INetworkHandler::createHandler();
+	worldApi = std::make_unique<StoryTellerWorldApi>(*this);
+	worldApi->start(*networkHandler);
 }
 
 CVCMIServer::~CVCMIServer()
 {
 	stopDiscoveryListener();
+	if (worldApi)
+	{
+		worldApi->stop();
+		worldApi.reset();
+	}
 }
 
 uint16_t CVCMIServer::prepare(bool connectToLobby, bool listenForConnections) {
@@ -263,6 +271,8 @@ void CVCMIServer::prepareToRestart()
 	for(auto activeConnection : activeConnections)
 		activeConnection->enterLobbyConnectionMode();
 
+	if (worldApi)
+		worldApi->onGameEnded();
 	gh = nullptr;
 }
 
@@ -408,6 +418,8 @@ void CVCMIServer::startGameImmediately()
 		logGlobal->info(sbuffer.str());
 	}
 
+	if (worldApi)
+		worldApi->onGameStarted();
 	gh->start(si->mode == EStartMode::LOAD_GAME);
 	setState(EServerState::GAMEPLAY);
 	lastTimerUpdateTime = gameplayStartTime = std::chrono::steady_clock::now();
@@ -1367,11 +1379,29 @@ void CVCMIServer::applyPack(CPackForClient & pack)
 void CVCMIServer::applyPackAfter(CPackForClient & pack, const std::function<void()> & taskBeforeApply)
 {
 	logNetwork->trace("\tSending to all clients: %s", typeid(pack).name());
+	if (worldApi)
+		worldApi->beforeApply(pack);
 	for (const auto & c : activeConnections)
 		c->sendPack(pack);
 	taskBeforeApply();
-	gh->gs->apply(pack);
+	try
+	{
+		gh->gs->apply(pack);
+	}
+	catch (...)
+	{
+		if (worldApi)
+			worldApi->afterApplyFailed(pack);
+		throw;
+	}
+	if (worldApi)
+		worldApi->afterApply(pack);
 	logNetwork->trace("\tApplied on gameState(): %s", typeid(pack).name());
+}
+
+StoryTellerWorldApi * CVCMIServer::worldRuntime() const
+{
+	return worldApi.get();
 }
 
 bool CVCMIServer::canSaveGame() const
