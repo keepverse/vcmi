@@ -208,6 +208,10 @@ StoryTellerWorldOps::StoryTellerWorldOps(StoryTellerWorldApi & api) : api(api)
 		[this](const JsonNode & op, StoryTellerWorldOpError & error) { return validateGrantResources(op, error); },
 		[this](const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error) { return applyGrantResources(op, details, error); },
 	};
+	handlers["grant_units"] = {
+		[this](const JsonNode & op, StoryTellerWorldOpError & error) { return validateGrantUnits(op, error); },
+		[this](const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error) { return applyGrantUnits(op, details, error); },
+	};
 	handlers["set_fog"] = {
 		[this](const JsonNode & op, StoryTellerWorldOpError & error) { return validateSetFog(op, error); },
 		[this](const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error) { return applySetFog(op, details, error); },
@@ -874,6 +878,141 @@ bool StoryTellerWorldOps::applyGrantResources(const JsonNode & op, JsonNode & de
 	}
 	gh->giveResources(color, resources);
 	details["granted"] = JsonNode(true);
+	return true;
+}
+
+bool StoryTellerWorldOps::validateGrantUnits(const JsonNode & op, StoryTellerWorldOpError & error)
+{
+	if (!checkFields(op, {"op", "player", "army"}, error))
+		return false;
+	auto gh = api.serverRef().gh;
+	if (!gh)
+	{
+		error = {"not_ready", "game is not ready", JsonNode()};
+		return false;
+	}
+	int64_t playerNum = 0;
+	PlayerColor color;
+	if (!isJsonInt(op["player"], playerNum) || !validPlayer(*gh->gs, static_cast<int>(playerNum), color))
+	{
+		error = {"invalid_player", "player is not a valid player in this game", JsonNode()};
+		return false;
+	}
+	const auto * state = gh->gameState().getPlayerState(color);
+	if (!state || state->status != EPlayerStatus::INGAME)
+	{
+		error = {"invalid_player", "player is not in game", JsonNode()};
+		return false;
+	}
+	const auto heroes = state->getHeroes();
+	const auto * hero = heroes.empty() ? nullptr : dynamic_cast<const CGHeroInstance *>(heroes.front());
+	if (!hero || hero->getOwner() != color)
+	{
+		error = {"invalid_player", "player has no owned hero for grant_units", JsonNode()};
+		return false;
+	}
+	if (!op["army"].isVector() || op["army"].Vector().empty() || op["army"].Vector().size() > GameConstants::ARMY_SIZE)
+	{
+		error = {"invalid_field", "army must contain between 1 and 7 stacks", JsonNode()};
+		return false;
+	}
+	std::set<CreatureID> existingCreatures;
+	for (const auto & [slot, stack] : hero->Slots())
+		if (stack)
+			existingCreatures.insert(stack->getCreatureID());
+	int freeSlots = GameConstants::ARMY_SIZE - static_cast<int>(existingCreatures.size());
+	std::set<int> newCreatures;
+	for (const JsonNode & stack : op["army"].Vector())
+	{
+		if (!stack.isStruct() || !hasField(stack, "creature") || !hasField(stack, "count"))
+		{
+			error = {"invalid_field", "army entry must be {creature, count}", JsonNode()};
+			return false;
+		}
+		for (const auto & [key, value] : stack.Struct())
+		{
+			if (key != "creature" && key != "count")
+			{
+				error = {"invalid_field", "Unsupported army entry field \"" + key + "\"", JsonNode()};
+				return false;
+			}
+		}
+		int64_t creatureId = -1;
+		int64_t count = 0;
+		if (!isJsonInt(stack["creature"], creatureId) || creatureId < 0 || creatureId > 100000)
+		{
+			error = {"invalid_field", "army creature must be a non-negative integer id", JsonNode()};
+			return false;
+		}
+		if (!isJsonInt(stack["count"], count) || count < 1 || count > 1000000)
+		{
+			error = {"invalid_amount", "army count must be an integer between 1 and 1000000", JsonNode()};
+			return false;
+		}
+		const CCreature * creature = nullptr;
+		try
+		{
+			creature = CreatureID(static_cast<int>(creatureId)).toCreature();
+		}
+		catch (const std::exception &)
+		{
+			creature = nullptr;
+		}
+		if (!creature)
+		{
+			error = {"unknown_content", "army creature is not a loaded VCMI creature", JsonNode()};
+			return false;
+		}
+		const int creatureNum = static_cast<int>(creatureId);
+		if (!existingCreatures.count(CreatureID(creatureNum)) && newCreatures.insert(creatureNum).second)
+		{
+			if (freeSlots <= 0)
+			{
+				error = {"invalid_field", "hero has no free army slot for grant_units", JsonNode()};
+				return false;
+			}
+			freeSlots--;
+		}
+	}
+	return true;
+}
+
+bool StoryTellerWorldOps::applyGrantUnits(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error)
+{
+	auto gh = api.serverRef().gh;
+	if (!gh)
+		return false;
+	int64_t playerNum = 0;
+	PlayerColor color;
+	if (!isJsonInt(op["player"], playerNum) || !validPlayer(*gh->gs, static_cast<int>(playerNum), color))
+		return false;
+	const auto * state = gh->gameState().getPlayerState(color);
+	const auto heroes = state ? state->getHeroes() : std::vector<const CGHeroInstance *>();
+	auto * hero = heroes.empty() ? nullptr : dynamic_cast<CGHeroInstance *>(const_cast<CGHeroInstance *>(heroes.front()));
+	if (!hero)
+		return false;
+	bool granted = false;
+	for (const JsonNode & stack : op["army"].Vector())
+	{
+		int64_t creatureId = -1;
+		int64_t count = 0;
+		if (!isJsonInt(stack["creature"], creatureId) || !isJsonInt(stack["count"], count))
+			return false;
+		const CCreature * creature = CreatureID(static_cast<int>(creatureId)).toCreature();
+		if (!creature)
+			return false;
+		const SlotID slot = hero->getSlotFor(creature);
+		if (!slot.validSlot())
+			return false;
+		if (!gh->addToSlot(StackLocation(hero->id, slot), creature, static_cast<TQuantity>(count)))
+			return false;
+		granted = true;
+	}
+	if (!granted)
+		return false;
+	details["granted"] = JsonNode(true);
+	details["objectKey"] = JsonNode(StoryTellerWorld::objectKeyFromInstanceName(hero->instanceName));
+	details["armyStacks"] = JsonNode(static_cast<int64_t>(hero->stacksCount()));
 	return true;
 }
 

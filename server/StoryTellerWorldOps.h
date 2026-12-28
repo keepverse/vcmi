@@ -54,6 +54,8 @@ private:
 	bool applyUpdateObject(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error);
 	bool validateGrantResources(const JsonNode & op, StoryTellerWorldOpError & error);
 	bool applyGrantResources(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error);
+	bool validateGrantUnits(const JsonNode & op, StoryTellerWorldOpError & error);
+	bool applyGrantUnits(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error);
 	bool validateSetFog(const JsonNode & op, StoryTellerWorldOpError & error);
 	bool applySetFog(const JsonNode & op, JsonNode & details, StoryTellerWorldOpError & error);
 	bool validateHeroOp(const JsonNode & op, StoryTellerWorldOpError & error);

@@ -112,8 +112,16 @@ void CGameHandler::showRpgLifecycle(const std::string & kind, PlayerColor player
 	{
 		if(resolution.action == "respawn_hero")
 		{
-			JsonNode params = parseRpgParams(resolution.paramsJson);
-			respawnRpgHero(player, context, params);
+			auto * serverObject = dynamic_cast<CVCMIServer *>(&server);
+			if(serverObject && serverObject->worldRuntime() && serverObject->worldRuntime()->isEnabled())
+			{
+				logGlobal->info("Story Teller RPG lifecycle respawn_hero delegated to bridge World API for %s", player.toString());
+			}
+			else
+			{
+				JsonNode params = parseRpgParams(resolution.paramsJson);
+				respawnRpgHero(player, context, params);
+			}
 		}
 		else if(resolution.action == "end_session")
 		{
