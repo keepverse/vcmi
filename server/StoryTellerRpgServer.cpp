@@ -39,6 +39,19 @@
 #include "../lib/networkPacks/PacksForServer.h"
 #include "../lib/networkPacks/StackLocation.h"
 
+bool CGameHandler::grantRpgArtifact(const CGHeroInstance * h, ObjectInstanceID sourceObject, ArtifactID artId, ArtifactInstanceID instanceId)
+{
+	if(!h)
+		return false;
+	StoryTellerRpgArtifactPickup pack;
+	pack.objectId = sourceObject;
+	pack.heroId = h->id;
+	pack.artId = artId;
+	pack.instanceId = instanceId;
+	sendAndApply(pack);
+	return true;
+}
+
 void CGameHandler::showRpgInteraction(RpgInteractionRequest * request, std::function<void(const RpgResolution &)> callback)
 {
 	auto wrapped = [this, cb = std::move(callback)](const RpgResolution & resolution) mutable

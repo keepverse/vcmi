@@ -27,6 +27,7 @@
 #include "../lib/mapObjects/CGObjectInstance.h"
 #include "../lib/mapObjects/CGHeroInstance.h"
 #include "../lib/mapObjects/CGTownInstance.h"
+#include "../lib/mapObjects/MiscObjects.h"
 #include "../lib/mapObjects/army/CArmedInstance.h"
 #include "../lib/mapObjects/army/CStackInstance.h"
 #include "../lib/mapObjectConstructors/CObjectClassesHandler.h"
@@ -456,6 +457,11 @@ bool StoryTellerWorldOps::validateSpawnObject(const JsonNode & op, StoryTellerWo
 			error = {"unknown_content", "manifest object type is not loaded in VCMI", JsonNode()};
 			return false;
 		}
+		if (entry.rpgItem && entry.mapObjectId != Obj::ARTIFACT && entry.mapObjectId != Obj::SPELL_SCROLL)
+		{
+			error = {"unknown_content", "manifest rpgItem is only valid for artifact objects", JsonNode()};
+			return false;
+		}
 	}
 	const TerrainTile & tile = map.getTile(pos);
 	if (tile.blocked())
@@ -545,6 +551,13 @@ bool StoryTellerWorldOps::applySpawnObject(const JsonNode & op, JsonNode & detai
 	else if (entry.kind == "object")
 	{
 		created = gh->createNewObject(pos, MapObjectID(entry.mapObjectId), MapObjectSubID(entry.subTypeId));
+		if (entry.rpgItem)
+		{
+			auto * artifact = dynamic_cast<CGArtifact *>(created.get());
+			if (!artifact)
+				return false;
+			artifact->setRpgItem(true);
+		}
 	}
 	else
 		return false;

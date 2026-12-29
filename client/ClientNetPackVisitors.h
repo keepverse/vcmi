@@ -68,6 +68,7 @@ public:
 	void visitSetObjectProperty(SetObjectProperty & pack) override;
 	void visitStoryTellerWorldTileChange(StoryTellerWorldTileChange & pack) override;
 	void visitStoryTellerWorldTileFlagsChange(StoryTellerWorldTileFlagsChange & pack) override;
+	void visitStoryTellerRpgArtifactPickup(StoryTellerRpgArtifactPickup & pack) override;
 	void visitHeroLevelUp(HeroLevelUp & pack) override;
 	void visitCommanderLevelUp(CommanderLevelUp & pack) override;
 	void visitBlockingDialog(BlockingDialog & pack) override;

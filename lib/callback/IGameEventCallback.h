@@ -125,6 +125,8 @@ public:
 	virtual bool giveHeroNewArtifact(const CGHeroInstance * h, const ArtifactID & artId, const ArtifactPosition & pos) = 0;
 	virtual bool giveHeroNewScroll(const CGHeroInstance * h, const SpellID & spellId, const ArtifactPosition & pos) = 0;
 	virtual bool putArtifact(const ArtifactLocation & al, const ArtifactInstanceID & id, std::optional<bool> askAssemble = std::nullopt) = 0;
+	/// Story Teller (ADR-0046): a map artifact marked as an RPG item was claimed; emit StoryTellerRpgArtifactPickup instead of putting it in the hero bag.
+	virtual bool grantRpgArtifact(const CGHeroInstance * h, ObjectInstanceID sourceObject, ArtifactID artId, ArtifactInstanceID instanceId) = 0;
 	virtual void removeArtifact(const ArtifactLocation& al) = 0;
 	virtual bool moveArtifact(const PlayerColor & player, const ArtifactLocation & al1, const ArtifactLocation & al2) = 0;
 

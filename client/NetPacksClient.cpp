@@ -787,6 +787,12 @@ void ApplyClientNetPackVisitor::visitStoryTellerWorldTileFlagsChange(StoryTeller
 	logNetwork->info("Story Teller World: applied tile flags change to %d tiles and invalidated map view cache", static_cast<int>(changed.size()));
 }
 
+void ApplyClientNetPackVisitor::visitStoryTellerRpgArtifactPickup(StoryTellerRpgArtifactPickup & pack)
+{
+	// Deliberately no VCMI artifact bag mutation: this pickup belongs to the RPG inventory (ADR-0046).
+	logNetwork->info("Story Teller: RPG artifact pickup object=%d hero=%d artId=%d instance=%d (hero inventory unchanged)", pack.objectId.getNum(), pack.heroId.getNum(), pack.artId.getNum(), pack.instanceId.getNum());
+}
+
 void ApplyClientNetPackVisitor::visitHeroLevelUp(HeroLevelUp & pack)
 {
 	const CGHeroInstance * hero = cl.gameInfo().getHero(pack.heroId);

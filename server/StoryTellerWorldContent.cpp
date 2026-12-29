@@ -81,6 +81,8 @@ bool StoryTellerWorldContentRegistry::loadFromFile(const std::string & path)
 				parsed.mapObjectId = static_cast<int>(entry["mapObjectId"].Integer());
 			if (entry["subTypeId"].isNumber())
 				parsed.subTypeId = static_cast<int>(entry["subTypeId"].Integer());
+			if (entry["rpgItem"].isBool())
+				parsed.rpgItem = entry["rpgItem"].Bool();
 			if (!parsed.contentRef.empty())
 				entries[parsed.contentRef] = parsed;
 		}

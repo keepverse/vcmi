@@ -436,6 +436,11 @@ void StoryTellerWorldTileFlagsChange::visitTyped(ICPackVisitor & visitor)
 	visitor.visitStoryTellerWorldTileFlagsChange(*this);
 }
 
+void StoryTellerRpgArtifactPickup::visitTyped(ICPackVisitor & visitor)
+{
+	visitor.visitStoryTellerRpgArtifactPickup(*this);
+}
+
 void RpgInteractionRequest::visitTyped(ICPackVisitor & visitor)
 {
 	visitor.visitRpgInteractionRequest(*this);

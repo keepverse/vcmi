@@ -21,6 +21,7 @@
 #include "../lib/mapping/CMap.h"
 #include "../lib/mapping/TerrainTile.h"
 #include "../lib/mapObjects/CGObjectInstance.h"
+#include "../lib/mapObjects/MiscObjects.h"
 #include "../lib/mapObjects/army/CArmedInstance.h"
 #include "../lib/mapObjects/army/CStackInstance.h"
 
@@ -93,6 +94,12 @@ namespace
 		node["subTypeId"] = JsonNode(obj->subID.getNum());
 		node["typeName"] = JsonNode(obj->getTypeName());
 		node["subTypeName"] = JsonNode(obj->getSubtypeName());
+		if (const auto * artifact = dynamic_cast<const CGArtifact *>(obj))
+		{
+			if (obj->ID == Obj::ARTIFACT || obj->ID == Obj::SPELL_SCROLL)
+				node["artId"] = JsonNode(artifact->getArtifactType().getNum());
+			node["rpgItem"] = JsonNode(artifact->isRpgItem());
+		}
 		node["position"] = positionJson(obj->visitablePos());
 		node["anchorPosition"] = positionJson(obj->anchorPos());
 		const PlayerColor owner = obj->getOwner();

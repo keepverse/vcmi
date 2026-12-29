@@ -875,7 +875,8 @@ void CGArtifact::onHeroVisit(IGameEventCallback & gameEvents, const CGHeroInstan
 		iw.type = EInfoWindowMode::AUTO;
 		iw.player = h->tempOwner;
 
-		if(getArtifactInstance()->getType()->canBePutAt(h))
+		// Marked RPG items do not depend on a free hero inventory slot; unmarked artifacts keep the native check.
+		if(rpgItem || getArtifactInstance()->getType()->canBePutAt(h))
 		{
 			switch (ID.toEnum())
 			{
@@ -951,6 +952,14 @@ void CGArtifact::onHeroVisit(IGameEventCallback & gameEvents, const CGHeroInstan
 
 void CGArtifact::pick(IGameEventCallback & gameEvents, const CGHeroInstance * h) const
 {
+	if(rpgItem)
+	{
+		// Story Teller (ADR-0046): marked RPG items leave the map into the RPG inventory,
+		// never into the hero's VCMI artifact bag. Unmarked artifacts keep native routing below.
+		if(gameEvents.grantRpgArtifact(h, id, getArtifactType(), getArtifactInstance()->getId()))
+			gameEvents.removeObject(this, h->getOwner());
+		return;
+	}
 	if(gameEvents.putArtifact(ArtifactLocation(h->id, ArtifactPosition::FIRST_AVAILABLE), getArtifactInstance()->getId()))
 		gameEvents.removeObject(this, h->getOwner());
 }
@@ -975,6 +984,7 @@ void CGArtifact::blockingDialogAnswered(IGameEventCallback & gameEvents, const C
 void CGArtifact::serializeJsonOptions(JsonSerializeFormat& handler)
 {
 	handler.serializeStruct("guardMessage", message);
+	handler.serializeBool("rpgItem", rpgItem, false);
 	CArmedInstance::serializeJsonOptions(handler);
 	if(!handler.saving && !handler.getCurrent()["guards"].Vector().empty())
 		CCreatureSet::serializeJson(handler, "guards", 7);

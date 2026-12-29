@@ -98,6 +98,7 @@ public:
 	bool giveHeroNewArtifact(const CGHeroInstance *, const ArtifactID &, const ArtifactPosition &) override { return false; }
 	bool giveHeroNewScroll(const CGHeroInstance *, const SpellID &, const ArtifactPosition &) override { return false; }
 	bool putArtifact(const ArtifactLocation &, const ArtifactInstanceID &, std::optional<bool>) override { return false; }
+	bool grantRpgArtifact(const CGHeroInstance *, ObjectInstanceID, ArtifactID, ArtifactInstanceID) override { return false; }
 	bool moveArtifact(const PlayerColor &, const ArtifactLocation &, const ArtifactLocation &) override { return false; }
 	void heroVisitCastle(const CGTownInstance *, const CGHeroInstance *) override {}
 	void stopHeroVisitCastle(const CGTownInstance *, const CGHeroInstance *) override {}

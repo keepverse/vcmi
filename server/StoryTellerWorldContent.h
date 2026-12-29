@@ -16,6 +16,8 @@ struct WorldContentEntry
 	std::string creatureIdentifier; // mod-scoped VCMI creature id, e.g. dss-world:dssCritter
 	int mapObjectId = -1;
 	int subTypeId = 0;
+	/// Story Teller (ADR-0046): artifact object marked to route its pickup into the RPG inventory.
+	bool rpgItem = false;
 };
 
 class StoryTellerWorldContentRegistry

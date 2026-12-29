@@ -94,13 +94,14 @@ enum class ESerializationVersion : int32_t
 	STORY_TELLER_RPG_MANAGED, // Story Teller RPG managed mode flag and gateway interaction packs
 	STORY_TELLER_WORLD_L5, // Story Teller World Runtime L5 tile patch pack in replay/save stream
 	STORY_TELLER_WORLD_L5_FLAGS, // Story Teller World Runtime L5 tile view/extTileFlags pack in replay/save stream
+	STORY_TELLER_RPG_ITEM, // Story Teller artifact objects marked as RPG items route pickups to the RPG inventory
 
 	RELEASE_170 = HOTA_MAP_STACK_COUNT,
 	RELEASE_174 = CUSTOM_GARRISON_TITLE,
 
 	MINIMAL = RELEASE_170,
 	MINIMAL_LOBBY = SCENARIO_LIST_STATUS, // client and server of lobby reject each other below this version
-	CURRENT = STORY_TELLER_WORLD_L5_FLAGS,
+	CURRENT = STORY_TELLER_RPG_ITEM,
 };
 
 static_assert(ESerializationVersion::MINIMAL <= ESerializationVersion::CURRENT, "Invalid serialization version definition!");

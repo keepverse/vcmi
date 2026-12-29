@@ -1566,6 +1566,27 @@ struct DLL_LINKAGE StoryTellerWorldTileFlagsChange : public CPackForClient
 	}
 };
 
+/// Story Teller (ADR-0046): a map artifact marked as an RPG item was claimed.
+/// The server emits this instead of PutArtifact; the hero's VCMI bag is unchanged
+/// and the client tap forwards the pickup to the bridge for the RPG inventory.
+struct DLL_LINKAGE StoryTellerRpgArtifactPickup : public CPackForClient
+{
+	ObjectInstanceID objectId;
+	ObjectInstanceID heroId;
+	ArtifactID artId;
+	ArtifactInstanceID instanceId;
+
+	void visitTyped(ICPackVisitor & visitor) override;
+
+	template <typename Handler> void serialize(Handler & h)
+	{
+		h & objectId;
+		h & heroId;
+		h & artId;
+		h & instanceId;
+	}
+};
+
 struct DLL_LINKAGE RpgInteractionOption
 {
 	std::string id;

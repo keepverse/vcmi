@@ -175,10 +175,10 @@ std::string packPayloadJson(const CPackForClient & pack)
 		return "{\"player\":" + num(p->player.getNum()) + ",\"windowType\":" + num(static_cast<int>(p->type)) + ",\"components\":" + num(static_cast<long long>(p->components.size())) + "}";
 	if(auto * p = dynamic_cast<const BlockingDialog *>(&pack))
 		return "{\"player\":" + num(p->player.getNum()) + ",\"questionID\":" + num(p->questionID.getNum()) + ",\"selection\":" + boolJson(p->selection()) + ",\"cancel\":" + boolJson(p->cancel()) + ",\"components\":" + num(static_cast<long long>(p->components.size())) + ",\"options\":" + num(static_cast<long long>(p->options.size())) + "}";
-	// Artifact gains: bridge converts these into RPG inventory items
-	// (manuals/custom items) — see bridge/routes/artifact-grants.mjs.
-	// Map pickups arrive as PutArtifact only, so resolve the artifact
-	// type from the owning map object while the client state has it.
+	// Artifact gains observed in the tap stream. Only RPG-marked pickups
+	// convert (StoryTellerRpgArtifactPickup below, ADR-0046); hero-artifact
+	// gains stay in VCMI. Map pickups arrive as PutArtifact only, so resolve
+	// the artifact type from the owning map object while the client state has it.
 	if(auto * p = dynamic_cast<const PutArtifact *>(&pack))
 	{
 		int artId = -1;
@@ -196,6 +196,8 @@ std::string packPayloadJson(const CPackForClient & pack)
 		}
 		return "{\"instanceId\":" + num(p->id.getNum()) + ",\"artId\":" + num(artId) + ",\"heroId\":" + num(p->al.artHolder.getNum()) + ",\"slot\":" + num(p->al.slot.getNum()) + "}";
 	}
+	if(auto * p = dynamic_cast<const StoryTellerRpgArtifactPickup *>(&pack))
+		return "{\"objectId\":" + num(p->objectId.getNum()) + ",\"heroId\":" + num(p->heroId.getNum()) + ",\"artId\":" + num(p->artId.getNum()) + ",\"instanceId\":" + num(p->instanceId.getNum()) + ",\"rpgItem\":true}";
 	if(auto * p = dynamic_cast<const NewArtifact *>(&pack))
 		return "{\"artHolder\":" + num(p->artHolder.getNum()) + ",\"artId\":" + num(p->artId.getNum()) + ",\"pos\":" + num(p->pos.getNum()) + "}";
 	// Object / hero interaction

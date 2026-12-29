@@ -91,6 +91,8 @@ protected:
 
 class DLL_LINKAGE CGArtifact : public CArmedInstance
 {
+	/// Story Teller (ADR-0046): marked RPG items go to the RPG inventory instead of the hero's artifact bag.
+	bool rpgItem = false;
 	ArtifactInstanceID storedArtifact;
 public:
 	using CArmedInstance::CArmedInstance;
@@ -117,12 +119,18 @@ public:
 	// StoryTeller spawn sync (ADR-0044): lets the pack visitor find the map object owning a server-created instance id.
 	ArtifactInstanceID getStoredArtifactID() const { return storedArtifact; }
 	void setArtifactInstance(const CArtifactInstance *);
+	bool isRpgItem() const { return rpgItem; }
+	void setRpgItem(bool value) { rpgItem = value; }
 
 	template <typename Handler> void serialize(Handler &h)
 	{
 		h & static_cast<CArmedInstance&>(*this);
 		h & message;
 		h & storedArtifact;
+		if(h.hasFeature(Handler::Version::STORY_TELLER_RPG_ITEM))
+			h & rpgItem;
+		else
+			rpgItem = false;
 	}
 protected:
 	void serializeJsonOptions(JsonSerializeFormat & handler) override;

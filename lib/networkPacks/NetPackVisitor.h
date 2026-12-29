@@ -103,6 +103,7 @@ public:
 	virtual void visitBlockingDialog(BlockingDialog & pack) {}
 	virtual void visitStoryTellerWorldTileChange(StoryTellerWorldTileChange & pack) {}
 	virtual void visitStoryTellerWorldTileFlagsChange(StoryTellerWorldTileFlagsChange & pack) {}
+	virtual void visitStoryTellerRpgArtifactPickup(StoryTellerRpgArtifactPickup & pack) {}
 	virtual void visitRpgInteractionRequest(RpgInteractionRequest & pack) {}
 	virtual void visitGarrisonDialog(GarrisonDialog & pack) {}
 	virtual void visitExchangeDialog(ExchangeDialog & pack) {}
