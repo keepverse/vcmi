@@ -67,6 +67,7 @@ BasicMapView::BasicMapView(const Point & offset, const Point & dimensions, bool 
 	pos += offset;
 	pos.w = dimensions.x;
 	pos.h = dimensions.y;
+	model->setViewOrigin(pos.topLeft());
 }
 
 BasicMapView::BasicMapView(const Point & offset, const Point & dimensions, const BasicMapView & previous)
@@ -80,6 +81,7 @@ BasicMapView::BasicMapView(const Point & offset, const Point & dimensions, const
 	pos += offset;
 	pos.w = dimensions.x;
 	pos.h = dimensions.y;
+	model->setViewOrigin(pos.topLeft());
 	model->setViewDimensions(dimensions);
 }
 

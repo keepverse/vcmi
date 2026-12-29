@@ -16,6 +16,7 @@ class MapViewModel
 	Point tileSize;
 	Point viewCenter;
 	Point viewDimensions;
+	Point viewOrigin{0, 0};
 
 	int mapLevel = 0;
 
@@ -30,6 +31,7 @@ public:
 	void setCacheAtNativeSize(bool newValue);
 	void setViewCenter(const Point & newValue);
 	void setViewDimensions(const Point & newValue);
+	void setViewOrigin(const Point & newValue);
 	void setLevel(int newLevel);
 
 	/// returns maximal possible size for a single tile
@@ -47,6 +49,9 @@ public:
 
 	/// returns center point of map view, in Map coordinates
 	Point getMapViewCenter() const;
+
+	/// returns top-left of the map view widget in client screen coordinates
+	Point getViewOrigin() const;
 
 	/// returns total number of visible tiles
 	Point getTilesVisibleDimensions() const;

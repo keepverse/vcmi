@@ -38,6 +38,11 @@ void MapViewModel::setViewDimensions(const Point & newValue)
 	viewDimensions = newValue;
 }
 
+void MapViewModel::setViewOrigin(const Point & newValue)
+{
+	viewOrigin = newValue;
+}
+
 void MapViewModel::setLevel(int newLevel)
 {
 	mapLevel = newLevel;
@@ -75,6 +80,11 @@ Point MapViewModel::getCacheTileSize() const
 Point MapViewModel::getMapViewCenter() const
 {
 	return viewCenter;
+}
+
+Point MapViewModel::getViewOrigin() const
+{
+	return viewOrigin;
 }
 
 Point MapViewModel::getPixelsVisibleDimensions() const

@@ -24,6 +24,7 @@
 #include "../gui/WindowHandler.h"
 #include "../replay/GameplayReplayer.h"
 #include "events/InputHandler.h"
+#include "render/IScreenHandler.h"
 
 #include "../../lib/CConfigHandler.h"
 #include "../../lib/StartInfo.h"
@@ -85,15 +86,32 @@ void MapViewController::setViewCenter(const Point & position, int level)
 			lastTileSize = tileSize;
 			lastLevel = currentLevel;
 			Rect visible = model->getTilesTotalRect();
+			Point viewOrigin = model->getViewOrigin();
+			Point viewDims = model->getPixelsVisibleDimensions();
+			Point topLeftPx = center - viewDims / 2;
+			int originXLogical = viewOrigin.x - (topLeftPx.x - visible.x * tileSize.x);
+			int originYLogical = viewOrigin.y - (topLeftPx.y - visible.y * tileSize.y);
+			// HUD coordinates are CSS pixels over the VCMI window; report geometry in
+			// physical window pixels so the overlay can divide by its own devicePixelRatio.
+			auto & screenHandler = ENGINE->screenHandler();
+			Rect viewWindow = screenHandler.convertLogicalPointsToWindow(Rect(viewOrigin.x, viewOrigin.y, viewDims.x, viewDims.y));
+			Rect anchorTileWindow = screenHandler.convertLogicalPointsToWindow(Rect(originXLogical, originYLogical, tileSize.x, tileSize.y));
 			std::string payload = "{\"centerX\":" + std::to_string(center.x)
 				+ ",\"centerY\":" + std::to_string(center.y)
-				+ ",\"tileW\":" + std::to_string(tileSize.x)
-				+ ",\"tileH\":" + std::to_string(tileSize.y)
+				+ ",\"tileW\":" + std::to_string(anchorTileWindow.w)
+				+ ",\"tileH\":" + std::to_string(anchorTileWindow.h)
 				+ ",\"level\":" + std::to_string(currentLevel)
 				+ ",\"visibleX\":" + std::to_string(visible.x)
 				+ ",\"visibleY\":" + std::to_string(visible.y)
 				+ ",\"visibleW\":" + std::to_string(visible.w)
-				+ ",\"visibleH\":" + std::to_string(visible.h) + "}";
+				+ ",\"visibleH\":" + std::to_string(visible.h)
+				+ ",\"viewX\":" + std::to_string(viewWindow.x)
+				+ ",\"viewY\":" + std::to_string(viewWindow.y)
+				+ ",\"viewW\":" + std::to_string(viewWindow.w)
+				+ ",\"viewH\":" + std::to_string(viewWindow.h)
+				+ ",\"originX\":" + std::to_string(anchorTileWindow.x)
+				+ ",\"originY\":" + std::to_string(anchorTileWindow.y)
+				+ ",\"pixelSpace\":\"window\"}";
 			StoryTellerTap::get().event("map.geometry", payload);
 		}
 	}
