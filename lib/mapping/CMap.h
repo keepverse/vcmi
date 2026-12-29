@@ -134,6 +134,9 @@ public:
 	/// Returns pointer to requested Artifact Instance. Throws on invalid ID
 	const CArtifactInstance * getArtifactInstance(const ArtifactInstanceID & artifactID) const;
 
+	// StoryTeller spawn sync (ADR-0044): existence check without the throwing accessor.
+	size_t getArtifactInstancesCount() const { return artInstances.size(); }
+
 	/// Completely removes artifact instance from the game
 	void eraseArtifactInstance(const ArtifactInstanceID art);
 

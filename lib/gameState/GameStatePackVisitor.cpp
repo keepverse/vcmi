@@ -1053,7 +1053,26 @@ void GameStatePackVisitor::visitGrowUpArtifact(GrowUpArtifact & pack)
 
 void GameStatePackVisitor::visitPutArtifact(PutArtifact & pack)
 {
-	auto art = gs.getArtInstance(pack.id);
+	// getArtInstance throws out_of_range for ids this peer never created (spawned instances are server-only until now).
+	CArtifactInstance * art = nullptr;
+	if(pack.id.getNum() >= 0 && static_cast<size_t>(pack.id.getNum()) < gs.getMap().getArtifactInstancesCount())
+		art = gs.getArtInstance(pack.id);
+	if(!art)
+	{
+		// StoryTeller spawn sync (ADR-0044): instances of spawn_object artifact objects are created server-side only; materialize the missing instance from its map object, then put by the created id (sequential ids stay aligned while spawn/pickup counts match).
+		for(const auto & obj : gs.getMap().objects)
+		{
+			auto * artifactObj = dynamic_cast<const CGArtifact *>(obj.get());
+			if(artifactObj && artifactObj->getStoredArtifactID() == pack.id)
+			{
+				art = gs.createArtifact(artifactObj->getArtifactType());
+				if(art->getId() != pack.id)
+					pack.id = art->getId();
+				break;
+			}
+		}
+	}
+	assert(art);
 	assert(!art->getParentNodes().empty());
 	auto hero = gs.getHero(pack.al.artHolder);
 	assert(hero);

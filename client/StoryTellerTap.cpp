@@ -12,6 +12,12 @@
 #include "../lib/networkPacks/PacksForClient.h"
 #include "../lib/networkPacks/PacksForServer.h"
 #include "../lib/networkPacks/PacksForClientBattle.h"
+#include "CPlayerInterface.h"
+#include "GameEngine.h"
+#include "GameInstance.h"
+#include "../lib/callback/CCallback.h"
+#include "../lib/mapObjects/CGObjectInstance.h"
+#include "../lib/mapObjects/MiscObjects.h"
 
 #include <atomic>
 #include <chrono>
@@ -171,6 +177,25 @@ std::string packPayloadJson(const CPackForClient & pack)
 		return "{\"player\":" + num(p->player.getNum()) + ",\"questionID\":" + num(p->questionID.getNum()) + ",\"selection\":" + boolJson(p->selection()) + ",\"cancel\":" + boolJson(p->cancel()) + ",\"components\":" + num(static_cast<long long>(p->components.size())) + ",\"options\":" + num(static_cast<long long>(p->options.size())) + "}";
 	// Artifact gains: bridge converts these into RPG inventory items
 	// (manuals/custom items) — see bridge/routes/artifact-grants.mjs.
+	// Map pickups arrive as PutArtifact only, so resolve the artifact
+	// type from the owning map object while the client state has it.
+	if(auto * p = dynamic_cast<const PutArtifact *>(&pack))
+	{
+		int artId = -1;
+		if(GAME && GAME->interface() && GAME->interface()->cb)
+		{
+			for(const CGObjectInstance * obj : GAME->interface()->cb->getAllVisitableObjs())
+			{
+				auto * artifactObj = dynamic_cast<const CGArtifact *>(obj);
+				if(artifactObj && artifactObj->getStoredArtifactID() == p->id)
+				{
+					artId = artifactObj->getArtifactType().getNum();
+					break;
+				}
+			}
+		}
+		return "{\"instanceId\":" + num(p->id.getNum()) + ",\"artId\":" + num(artId) + ",\"heroId\":" + num(p->al.artHolder.getNum()) + ",\"slot\":" + num(p->al.slot.getNum()) + "}";
+	}
 	if(auto * p = dynamic_cast<const NewArtifact *>(&pack))
 		return "{\"artHolder\":" + num(p->artHolder.getNum()) + ",\"artId\":" + num(p->artId.getNum()) + ",\"pos\":" + num(p->pos.getNum()) + "}";
 	// Object / hero interaction

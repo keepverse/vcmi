@@ -114,6 +114,8 @@ public:
 
 	ArtifactID getArtifactType() const;
 	const CArtifactInstance * getArtifactInstance() const;
+	// StoryTeller spawn sync (ADR-0044): lets the pack visitor find the map object owning a server-created instance id.
+	ArtifactInstanceID getStoredArtifactID() const { return storedArtifact; }
 	void setArtifactInstance(const CArtifactInstance *);
 
 	template <typename Handler> void serialize(Handler &h)
