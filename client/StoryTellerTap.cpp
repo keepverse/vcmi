@@ -169,6 +169,10 @@ std::string packPayloadJson(const CPackForClient & pack)
 		return "{\"player\":" + num(p->player.getNum()) + ",\"windowType\":" + num(static_cast<int>(p->type)) + ",\"components\":" + num(static_cast<long long>(p->components.size())) + "}";
 	if(auto * p = dynamic_cast<const BlockingDialog *>(&pack))
 		return "{\"player\":" + num(p->player.getNum()) + ",\"questionID\":" + num(p->questionID.getNum()) + ",\"selection\":" + boolJson(p->selection()) + ",\"cancel\":" + boolJson(p->cancel()) + ",\"components\":" + num(static_cast<long long>(p->components.size())) + ",\"options\":" + num(static_cast<long long>(p->options.size())) + "}";
+	// Artifact gains: bridge converts these into RPG inventory items
+	// (manuals/custom items) — see bridge/routes/artifact-grants.mjs.
+	if(auto * p = dynamic_cast<const NewArtifact *>(&pack))
+		return "{\"artHolder\":" + num(p->artHolder.getNum()) + ",\"artId\":" + num(p->artId.getNum()) + ",\"pos\":" + num(p->pos.getNum()) + "}";
 	// Object / hero interaction
 	if(auto * p = dynamic_cast<const HeroVisitCastle *>(&pack))
 		return "{\"townId\":" + num(p->tid.getNum()) + ",\"heroId\":" + num(p->hid.getNum()) + ",\"starting\":" + boolJson(p->startVisit) + "}";
