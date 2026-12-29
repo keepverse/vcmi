@@ -17,6 +17,7 @@
 #include "MapViewModel.h"
 
 #include "../CPlayerInterface.h"
+#include "../StoryTellerTap.h"
 #include "../adventureMap/AdventureMapInterface.h"
 #include "../GameEngine.h"
 #include "../GameInstance.h"
@@ -69,6 +70,33 @@ void MapViewController::setViewCenter(const Point & position, int level)
 
 	model->setViewCenter(betterPosition);
 	model->setLevel(std::clamp(level, 0, context->getMapSize().z));
+
+	// Story Teller fork: report adventure-map geometry for the HUD qi overlay.
+	{
+		static Point lastCenter{-1, -1};
+		static Point lastTileSize{0, 0};
+		static int lastLevel = -1;
+		Point tileSize = model->getSingleTileSize();
+		Point center = model->getMapViewCenter();
+		int currentLevel = model->getLevel();
+		if(center != lastCenter || tileSize != lastTileSize || currentLevel != lastLevel)
+		{
+			lastCenter = center;
+			lastTileSize = tileSize;
+			lastLevel = currentLevel;
+			Rect visible = model->getTilesTotalRect();
+			std::string payload = "{\"centerX\":" + std::to_string(center.x)
+				+ ",\"centerY\":" + std::to_string(center.y)
+				+ ",\"tileW\":" + std::to_string(tileSize.x)
+				+ ",\"tileH\":" + std::to_string(tileSize.y)
+				+ ",\"level\":" + std::to_string(currentLevel)
+				+ ",\"visibleX\":" + std::to_string(visible.x)
+				+ ",\"visibleY\":" + std::to_string(visible.y)
+				+ ",\"visibleW\":" + std::to_string(visible.w)
+				+ ",\"visibleH\":" + std::to_string(visible.h) + "}";
+			StoryTellerTap::get().event("map.geometry", payload);
+		}
+	}
 
 	if(adventureInt && !puzzleMapContext) // may be called before adventureInt is initialized
 		adventureInt->onMapViewMoved(model->getTilesTotalRect(), model->getLevel());
