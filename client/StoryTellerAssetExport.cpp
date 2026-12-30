@@ -7,6 +7,7 @@
 #include "StoryTellerAssetExport.h"
 
 #include "render/CAnimation.h"
+#include "render/CBitmapHandler.h"
 #include "render/CDefFile.h"
 #include "render/IImage.h"
 #include "render/IRenderHandler.h"
@@ -139,6 +140,53 @@ namespace
 		result.height = height;
 		return result;
 	}
+
+	// Same PNG emission for a decoded SDL surface (BitmapHandler path below).
+	std::optional<StoryTellerAssetExport::PngBytes> writePngSurface(SDL_Surface * surface)
+	{
+		if(!surface || surface->w <= 0 || surface->h <= 0)
+			return std::nullopt;
+
+#ifdef VCMI_SDL3
+		SDL_Surface * canvas = SDL_CreateSurface(surface->w, surface->h, SDL_PIXELFORMAT_RGBA32);
+		if(!canvas)
+			return std::nullopt;
+		SDL_FillSurfaceRect(canvas, nullptr, 0);
+#else
+		SDL_Surface * canvas = SDL_CreateRGBSurfaceWithFormat(0, surface->w, surface->h, 32, SDL_PIXELFORMAT_RGBA32);
+		if(!canvas)
+			return std::nullopt;
+		SDL_FillRect(canvas, nullptr, 0);
+#endif
+		SDL_BlitSurface(surface, nullptr, canvas, nullptr);
+
+		const auto dir = VCMIDirs::get().userCachePath() / "storyteller-assets";
+		boost::filesystem::create_directories(dir);
+		const auto file = dir / ("frame-" + std::to_string(++exportSerial) + ".png");
+		IMG_SavePNG(canvas, TextOperations::filesystemPathToUtf8(file).c_str());
+
+#ifdef VCMI_SDL3
+		SDL_DestroySurface(canvas);
+#else
+		SDL_FreeSurface(canvas);
+#endif
+
+		std::ifstream in(file.c_str(), std::ios::binary);
+		if(!in)
+			return std::nullopt;
+		std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+		in.close();
+		boost::system::error_code ignored;
+		boost::filesystem::remove(file, ignored);
+		if(bytes.size() < 8)
+			return std::nullopt;
+
+		StoryTellerAssetExport::PngBytes result;
+		result.bytes = std::move(bytes);
+		result.width = surface->w;
+		result.height = surface->h;
+		return result;
+	}
 }
 
 std::optional<StoryTellerAssetExport::PngBytes> StoryTellerAssetExport::exportAnimationFrame(
@@ -171,6 +219,23 @@ std::optional<StoryTellerAssetExport::PngBytes> StoryTellerAssetExport::exportIm
 {
 	if(!ENGINE)
 		return std::nullopt;
+
+	// Game loader first: BitmapHandler tries the bare name, then DATA/, then
+	// SPRITES/ — exactly how the battlefield background (a bare DATA-lod .BMP)
+	// loads in-game. The render-handler prefix checks below never try the bare
+	// name and fall back to the 32x32 DEFAULT placeholder for such files.
+	if(SDL_Surface * surface = BitmapHandler::loadBitmap(ImagePath::builtin(imageId)))
+	{
+		auto result = writePngSurface(surface);
+#ifdef VCMI_SDL3
+		SDL_DestroySurface(surface);
+#else
+		SDL_FreeSurface(surface);
+#endif
+		if(result)
+			return result;
+	}
+
 	ImagePath path = ImagePath::builtin(imageId);
 	if(!CResourceHandler::get()->existsResource(path))
 	{
