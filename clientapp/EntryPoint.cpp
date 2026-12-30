@@ -22,6 +22,7 @@
 #include "../client/GameEngine.h"
 #include "../client/GameInstance.h"
 #include "../client/StoryTellerTap.h"
+#include "../client/StoryTellerAssets.h"
 #include "../client/gui/WindowHandler.h"
 #include "../client/mainmenu/CMainMenu.h"
 #include "render/Graphics.h"
@@ -400,6 +401,7 @@ int main(int argc, char * argv[])
 		// GAME already runs network thread - failed initialization must stop it too, not leave it to static destruction
 		const auto & cleanupEngine = [&logConfigurator]()
 		{
+			StoryTellerAssets::get().stop();
 			StoryTellerTap::get().lifecycle("ClientStopping");
 			StoryTellerTap::get().shutdown();
 
@@ -553,7 +555,9 @@ int main(int argc, char * argv[])
 		};
 
 		StoryTellerTap::get().lifecycle("ClientStarted");
+		StoryTellerAssets::get().start();
 		runMainLoop();
+		StoryTellerAssets::get().stop();
 	}
 	catch (const GameShutdownException &)
 	{
